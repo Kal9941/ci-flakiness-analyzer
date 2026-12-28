@@ -21,8 +21,10 @@ from flakiness.models import (
     Job,
     Report,
     Repository,
+    Result,
     Run,
     Status,
+    Subject,
 )
 from flakiness.parsers.junit import parse
 from flakiness.store import MIGRATIONS, ImportResult, Source, Store, StoreError
@@ -463,3 +465,60 @@ def test_interrupted_artifact_is_not_known(tmp_path: Path) -> None:
             store.add_artifact(artifact(1), source(1), ArtifactState.STORED, "", interrupted())
         assert store.known_artifacts("owner/repo") == set()
         assert store.count_executions() == 0
+
+
+@pytest.mark.parametrize(
+    ("conclusion", "status"),
+    [
+        ("success", Status.PASSED),
+        ("failure", Status.FAILED),
+        ("timed_out", Status.FAILED),
+        ("cancelled", Status.SKIPPED),
+        ("skipped", Status.SKIPPED),
+        ("neutral", Status.SKIPPED),
+    ],
+)
+def test_job_results(tmp_path: Path, conclusion: str, status: Status) -> None:
+    with Store(tmp_path / "a.db") as store:
+        store.add_repository(Repository(1, "owner/repo", "main"))
+        store.add_run(RUN, [FIRST, SECOND], [replace(JOB_AGAIN, conclusion=conclusion)])
+        assert list(store.job_results()) == [
+            Result(Subject("owner/repo", "CI", "test"), 7, 2, "t0", True, SECOND.started_at, status)
+        ]
+        assert store.count_runs() == 1
+
+
+def test_test_results_know_their_run(tmp_path: Path) -> None:
+    report = loaded(
+        '<testsuites id=""><testsuite name="s" hostname="firefox">'
+        '<testcase classname="c" name="n"/>'
+        '<testcase classname="c" name="n"><flakyFailure/></testcase></testsuite></testsuites>'
+    )
+    with with_run(tmp_path / "a.db") as store:
+        store.add_artifact(artifact(1), source(1), ArtifactState.STORED, "", [report])
+        first = Subject("owner/repo", "CI", "n", "junit", "s", "c", "firefox", 1)
+        assert sorted(store.test_results(), key=lambda r: r.subject.occurrence) == [
+            Result(first, 7, 1, "t0", True, START, Status.PASSED),
+            Result(replace(first, occurrence=2), 7, 1, "t0", True, START, Status.PASSED, 1),
+        ]
+
+
+def test_imported_reports_are_not_results(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as store:
+        store.add(SOURCE, [one_test("1")])
+        assert (list(store.test_results()), store.count_imported_reports()) == ([], 1)
+
+
+@pytest.mark.parametrize(
+    ("event", "branch", "expected"),
+    [("push", "main", True), ("pull_request", "main", False), ("push", "x", False)],
+)
+def test_result_on_the_default_branch(
+    tmp_path: Path, event: str, branch: str, expected: bool
+) -> None:
+    with Store(tmp_path / "a.db") as store:
+        store.add_repository(Repository(1, "owner/repo", "main"))
+        store.add_run(replace(RUN, event=event, branch=branch), [FIRST], [JOB])
+        store.add_artifact(artifact(1), source(1), ArtifactState.STORED, "", [one_test("1")])
+        (job,), (test,) = store.job_results(), store.test_results()
+    assert (job.on_default_branch, test.on_default_branch) == (expected, expected)
