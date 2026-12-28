@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- synthetic -->
+<testsuites>
+  <testsuite name="checkout" tests="5" failures="1" errors="1" skipped="1">
+    <testcase classname="cart" name="passes" time="0.5"/>
+    <testcase classname="cart" name="fails" time="1.5"><failure message="expected 2">trace</failure></testcase>
+    <testcase classname="cart" name="breaks" time="0.1"><error>boom</error></testcase>
+    <testcase classname="cart" name="skipped" time="0"><skipped/></testcase>
+    <testcase classname="cart" name="long" time="1,234.5"/>
+  </testsuite>
+</testsuites>
