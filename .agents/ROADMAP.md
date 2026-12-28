@@ -4,7 +4,7 @@
 
 ## 1. Status
 - **41 tests** — (count per file/group, numbers only; same source as `PROJECT_CONTEXT.md` §1) <!-- R-COUNT -->
-- **Resume here:** v0.1 delivered; next is P1-01 (v0.2): write its plan from design §8.
+- **Resume here:** v0.1.0 released; plan of v0.2 (P1-01) in `docs/superpowers/plans/2026-12-28-v0.2-memory.md`, waiting for the operator's review.
 - Active exceptions (disabled, pending validation, intentionally red): none.
 
 ---
