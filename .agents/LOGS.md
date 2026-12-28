@@ -11,6 +11,8 @@
 ## 2. Executive Delivery Log (most recent first)
 > A delivered backlog item becomes ≤ 3 lines here: `- <YYYY-MM-DD> · <ID> <title> · PR/commit · result`, plus at most 2 indented lines of coverage — `AGENTS.md` `[R-SYNC]`. The lint fails while the ID is still in the `ROADMAP.md` backlog table.
 
+- 2026-12-28 · P1-01 v0.2 Memory · `feat/v0.2-memory` · `flakiness import`: SQLite, test identity, samples of 8 tools; 82 tests.
+  Two consecutive real runs of 3 repositories: 509 tests, 1,018 executions; the second import added nothing.
 - 2026-12-28 · P0-01 v0.1 Minimum · PR #1, tag `v0.1.0` · `flakiness analyze`: 41 tests; 10 real reports of 8 repositories read with the same totals as the files (2,924 results).
 
 ## 3. Historical notes

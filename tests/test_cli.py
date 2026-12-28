@@ -83,7 +83,7 @@ def test_missing_durations_are_reported(tmp_path: Path) -> None:
 
 def test_version() -> None:
     got = run("--version")
-    assert (got.exit_code, got.stdout) == (0, "0.1.0\n")
+    assert (got.exit_code, got.stdout) == (0, "0.2.0\n")
 
 
 def test_special_names_survive_a_legacy_console(tmp_path: Path) -> None:

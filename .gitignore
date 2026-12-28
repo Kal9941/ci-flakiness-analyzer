@@ -25,3 +25,6 @@ junit*.xml
 # Local agent settings and scratch
 .claude/settings.local.json
 .superpowers/
+
+# Local history
+*.db
