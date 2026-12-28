@@ -45,4 +45,14 @@ def _order(execution: Execution) -> tuple[str | float, ...]:
     e = execution
     duration = -1.0 if e.duration is None else e.duration
     message = (e.message is not None, e.message or "")
-    return (e.suite, e.class_name, e.name, e.project, e.occurrence, e.status, duration, *message)
+    return (
+        e.suite,
+        e.class_name,
+        e.name,
+        e.project,
+        e.occurrence,
+        e.status,
+        duration,
+        *message,
+        e.failed_tries,
+    )

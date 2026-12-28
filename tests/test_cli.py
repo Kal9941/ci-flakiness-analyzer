@@ -86,7 +86,7 @@ def test_missing_durations_are_reported(tmp_path: Path) -> None:
 
 def test_version() -> None:
     got = run("--version")
-    assert (got.exit_code, got.stdout) == (0, "0.3.0\n")
+    assert (got.exit_code, got.stdout) == (0, "0.4.0\n")
 
 
 def test_special_names_survive_a_legacy_console(tmp_path: Path) -> None:
@@ -329,3 +329,88 @@ def test_collect_with_a_download_that_fails_is_an_error(
         " not found, or not visible to this token\n"
     ) in got.stdout
     assert "owner/two: nothing new" in got.stdout
+
+
+RUNS = "https://github.com/owner/one/actions/runs"
+FLAKY = f"""\
+1 run: 1 test, 2 jobs
+
+Flaky tests (1 confirmed, 0 probable)
+  confirmed  owner/one · CI · junit
+    n
+    failed in attempt 1, passed in attempt 2: {RUNS}/1
+    failure rate: insufficient data (1 of 2)
+    flip rate: insufficient data (2 executions on the default branch)
+
+Flaky jobs (1 confirmed, 0 probable)
+  confirmed  owner/one · CI
+    test
+    failed in attempt 1, passed in attempt 2: {RUNS}/1
+    failure rate: insufficient data (1 of 2)
+    flip rate: insufficient data (2 executions on the default branch)
+"""
+
+
+@pytest.fixture
+def flaky_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    one = FakeRepository("owner/one")
+    one.add_run(1, 0, "failure")
+    one.add_run(1, 20)
+    one.add_job(1, 1, "lint", 0)
+    one.add_job(1, 1, "test", 1, conclusion="failure")
+    one.add_job(1, 2, "test", 21)
+    for number, minute, content in ((11, 5, "<failure/>"), (12, 25, "")):
+        text = f'<testsuite><testcase name="n">{content}</testcase></testsuite>'
+        one.add_artifact(number, 1, minute, zipped({"r.xml": text}))
+    got = run_collect(tmp_path, monkeypatch, FakeGitHub(one, FakeRepository("owner/two", 2)))
+    assert got.exit_code == 0, got.output
+    return tmp_path / "a.db"
+
+
+def test_flaky_report(flaky_db: Path) -> None:
+    got = run("report", "--db", flaky_db)
+    assert (got.exit_code, got.stdout, got.stderr) == (0, FLAKY, "")
+
+
+def test_flaky_report_leaves_out_the_ignored_jobs(flaky_db: Path, tmp_path: Path) -> None:
+    config = tmp_path / "other.toml"
+    # GitHub does not tell upper from lower case.
+    config.write_text('[[repository]]\nname = "Owner/One"\nignore_jobs = ["te*"]', encoding="utf-8")
+    got = run("report", "--db", flaky_db, "--config", config)
+    assert got.exit_code == 0
+    assert got.stdout.startswith("1 run: 1 test, 1 job (1 ignored by the configuration)\n")
+    assert got.stdout.endswith("Flaky jobs: none found\n")
+
+
+def test_flaky_report_of_an_import(tmp_path: Path) -> None:
+    run("import", reports_folder(tmp_path), "--db", tmp_path / "a.db", "--repository", "a/b")
+    got = run("report", "--db", tmp_path / "a.db")
+    assert got.exit_code == 0
+    assert got.stdout.startswith("No run collected yet\n")
+    assert "imported report" in got.stdout
+
+
+def test_flaky_report_never_creates_a_database(tmp_path: Path) -> None:
+    assert run("report", "--db", tmp_path / "missing.db").exit_code == 2
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_flaky_report_with_an_invalid_config(flaky_db: Path, tmp_path: Path) -> None:
+    (tmp_path / "bad.toml").write_text("x = 1", encoding="utf-8")
+    got = run("report", "--db", flaky_db, "--config", tmp_path / "bad.toml")
+    assert got.exit_code == 2
+    assert "unknown key x" in got.stderr
+
+
+def test_flaky_report_of_another_file(tmp_path: Path) -> None:
+    (tmp_path / "a.db").write_text("<testsuite/>" * 200, encoding="utf-8")
+    got = run("report", "--db", tmp_path / "a.db")
+    assert (got.exit_code, got.stdout) == (1, "")
+    assert "is not a flakiness database" in got.stderr
+
+
+def test_special_characters_of_a_title_are_escaped(tmp_path: Path) -> None:
+    (tmp_path / "a.xml").write_text(
+        '<testsuite><testcase name="a&#10;b" time="1"/></testsuite>', encoding="utf-8"
+    )
+    assert "  1.00s  a\\nb\n" in run("analyze", tmp_path).stdout

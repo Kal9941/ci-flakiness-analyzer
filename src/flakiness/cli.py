@@ -9,10 +9,12 @@ from typing import Annotated, NoReturn
 import typer
 
 from flakiness.analyzer import summarize
-from flakiness.collector import Progress, collect
-from flakiness.config import ConfigError, read_config
+from flakiness.collector import Progress, Target, collect
+from flakiness.config import ConfigError, read_config, without_ignored
+from flakiness.detector import detect
 from flakiness.github import GitHub, GitHubError, RateLimitError, find_token
 from flakiness.loader import LoadResult, load_folder
+from flakiness.report.flaky import History, render_flaky
 from flakiness.report.terminal import count, render, skipped_lines, skipped_section
 from flakiness.store import Source, Store, StoreError
 
@@ -114,10 +116,7 @@ def collect_runs(
     db: Database,
 ) -> None:
     """Store the new runs, jobs and test reports of GitHub Actions."""
-    try:
-        targets = read_config(config)
-    except ConfigError as error:
-        raise typer.BadParameter(str(error), param_hint="--config") from error
+    targets = _targets(config)
     failed = False
     try:
         with GitHub(find_token()) as github, Store(db) as store:
@@ -143,6 +142,35 @@ def collect_runs(
     typer.echo(f"Database {db}: {count(tests, 'test')}, {count(executions, 'execution')}")
     if failed:
         raise typer.Exit(1)
+
+
+@app.command()
+def report(
+    db: Annotated[
+        Path, typer.Option("--db", exists=True, dir_okay=False, help="SQLite file of collect.")
+    ],
+    config: Annotated[
+        Path | None,
+        typer.Option(exists=True, dir_okay=False, help="TOML file with the jobs to ignore."),
+    ] = None,
+) -> None:
+    """Show the flaky tests and jobs of the collected runs, with their evidence."""
+    targets = _targets(config) if config else ()
+    try:
+        with Store(db) as store:
+            tests, jobs = store.test_results(), store.job_results()
+            runs, imported = store.count_runs(), store.count_imported_reports()
+    except StoreError as error:
+        _fail(str(error))
+    jobs, ignored = without_ignored(jobs, targets)
+    typer.echo(render_flaky(detect(tests), detect(jobs), History(runs, ignored, imported)))
+
+
+def _targets(config: Path) -> tuple[Target, ...]:
+    try:
+        return read_config(config)
+    except ConfigError as error:
+        raise typer.BadParameter(str(error), param_hint="--config") from error
 
 
 def _progress_lines(name: str, got: Progress) -> list[str]:

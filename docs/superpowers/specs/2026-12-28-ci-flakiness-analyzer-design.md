@@ -60,7 +60,7 @@ These go to the README word for word: without them "flaky" is not a metric.
 |---|---|
 | Execution | one result of one test (or job) in one attempt of one run |
 | Same code | same repository, workflow and git tree |
-| Flaky, **confirmed** | failed and passed across attempts of the same run |
+| Flaky, **confirmed** | failed and passed across attempts of the same run, or inside one attempt when the report states its failed tries (added in v0.4, approved by the operator) |
 | Flaky, **probable** | failed and passed on the same code in different runs |
 | Flip rate | result changes between consecutive executions ÷ (executions − 1), ordered by time, on the default branch |
 | Failure rate | failures ÷ executions that were not skipped |
@@ -73,7 +73,7 @@ Rules:
 - A cancelled job is not a failure. A test with a result inside a cancelled run still counts.
 - A pull request run tests the merge with the base branch, so the same tree can hide a change in the base. This is why this evidence is only *probable*.
 - Jobs that depend on more than the code (PR title, deploy, external service) are listed in the configuration and left out of the job level.
-- In-process retries are only visible when the report states them (Surefire `flakyFailure`/`rerunFailure`; for Playwright and Cypress, to be confirmed in v0.4). The README lists what each tool does not reveal.
+- In-process retries are only visible when the report states them (`flakyFailure` and `flakyError` of Surefire, and of Playwright with `includeRetries`; the Cypress reporter writes a plain pass). The README lists what each tool does not reveal.
 
 ## 6. Architecture
 

@@ -34,6 +34,8 @@ class Target:
     artifacts: tuple[str, ...] = ("junit*",)
     # Old name of an artifact to its name today, so that its tests keep one history.
     aliases: Mapping[str, str] = field(default_factory=dict)
+    # Patterns of the jobs whose result depends on more than the code.
+    ignore_jobs: tuple[str, ...] = ()
 
 
 @dataclass(slots=True)

@@ -10,7 +10,17 @@ from types import TracebackType
 from typing import Self
 
 from flakiness.loader import LoadedReport
-from flakiness.models import Artifact, ArtifactState, Attempt, Job, Repository, Run
+from flakiness.models import (
+    Artifact,
+    ArtifactState,
+    Attempt,
+    Job,
+    Repository,
+    Result,
+    Run,
+    Status,
+    Subject,
+)
 
 # Seconds to wait for another import to finish.
 LOCK_TIMEOUT = 5.0
@@ -125,7 +135,18 @@ MIGRATIONS = (
     CREATE UNIQUE INDEX collected_reports ON reports (run_id, attempt, artifact, sha256)
       WHERE run_id IS NOT NULL;
     """,
+    """
+    ALTER TABLE executions
+      ADD COLUMN failed_tries INTEGER NOT NULL DEFAULT 0 CHECK (failed_tries >= 0);
+    """,
 )
+
+# Any other conclusion, such as "cancelled", says nothing about the job.
+JOB_STATUS = {
+    "success": Status.PASSED,
+    "failure": Status.FAILED,
+    "timed_out": Status.FAILED,
+}
 
 
 class StoreError(Exception):
@@ -290,6 +311,49 @@ class Store:
             ).fetchall()
         return {int(row[0]) for row in found}
 
+    def test_results(self) -> list[Result]:
+        """Every collected result of a test. An imported report has no run, so it is not here."""
+        with self._errors("cannot be read"):
+            found = self._db.execute(
+                "SELECT tests.repository, tests.workflow, tests.name, tests.artifact, suite,"
+                " class_name, project, occurrence, runs.id, number, tree_sha,"
+                " event NOT LIKE 'pull_request%' AND branch = default_branch,"
+                " attempts.started_at, status, failed_tries"
+                " FROM executions JOIN tests ON tests.id = test_id"
+                " JOIN reports ON reports.id = report_id"
+                " JOIN attempts ON attempts.run_id = reports.run_id AND number = reports.attempt"
+                " JOIN runs ON runs.id = attempts.run_id"
+                " JOIN repositories ON repositories.name = runs.repository"
+            ).fetchall()
+        return [
+            _result(Subject(*row[:8]), row[8:13], Status(row[13]), failed_tries=row[14])
+            for row in found
+        ]
+
+    def job_results(self) -> list[Result]:
+        with self._errors("cannot be read"):
+            found = self._db.execute(
+                "SELECT runs.repository, workflow, jobs.name, runs.id, number, tree_sha,"
+                " event NOT LIKE 'pull_request%' AND branch = default_branch,"
+                " attempts.started_at, jobs.conclusion"
+                " FROM jobs"
+                " JOIN attempts ON attempts.run_id = jobs.run_id AND number = jobs.attempt"
+                " JOIN runs ON runs.id = attempts.run_id"
+                " JOIN repositories ON repositories.name = runs.repository"
+            ).fetchall()
+        return [
+            _result(Subject(*row[:3]), row[3:8], JOB_STATUS.get(row[8], Status.SKIPPED))
+            for row in found
+        ]
+
+    def count_runs(self) -> int:
+        with self._errors("cannot be read"):
+            return self._number("SELECT count(*) FROM runs")
+
+    def count_imported_reports(self) -> int:
+        with self._errors("cannot be read"):
+            return self._number("SELECT count(*) FROM reports WHERE run_id IS NULL")
+
     def count_tests(self) -> int:
         with self._errors("cannot be read"):
             return self._number("SELECT count(*) FROM tests")
@@ -341,11 +405,12 @@ class Store:
                 test,
             )
             self._db.execute(
-                "INSERT INTO executions (report_id, test_id, status, duration, message)"
-                " SELECT ?, id, ?, ?, ? FROM tests WHERE repository = ? AND workflow = ?"
+                "INSERT INTO executions"
+                " (report_id, test_id, status, duration, message, failed_tries)"
+                " SELECT ?, id, ?, ?, ?, ? FROM tests WHERE repository = ? AND workflow = ?"
                 " AND artifact = ? AND suite = ? AND project = ? AND class_name = ?"
                 " AND name = ? AND occurrence = ?",
-                (report_id, e.status.value, e.duration, e.message, *test),
+                (report_id, e.status.value, e.duration, e.message, e.failed_tries, *test),
             )
         return len(executions)
 
@@ -395,6 +460,19 @@ class Store:
             if error.sqlite_errorname == "SQLITE_NOTADB":
                 problem = "is not a flakiness database"
             raise StoreError(f"{self._path} {problem}: {error}") from error
+
+
+def _result(
+    subject: Subject,
+    run: tuple[int, int, str, int, str],
+    status: Status,
+    failed_tries: int = 0,
+) -> Result:
+    run_id, attempt, tree, on_default_branch, at = run
+    time = datetime.fromisoformat(at)
+    return Result(
+        subject, run_id, attempt, tree, bool(on_default_branch), time, status, failed_tries
+    )
 
 
 def _texts(*times: datetime | None) -> tuple[str | None, ...]:

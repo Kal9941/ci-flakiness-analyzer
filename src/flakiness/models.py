@@ -23,6 +23,8 @@ class Execution:
     project: str = ""
     # Which one, when the same test appears more than once in a report.
     occurrence: int = 1
+    # Tries that failed before it passed, when the report tells them.
+    failed_tries: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,3 +93,33 @@ class ArtifactState(StrEnum):
     STORED = "stored"
     EXPIRED = "expired"
     UNUSABLE = "unusable"
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class Subject:
+    """What can be flaky: a test, or a job, which has only the first three."""
+
+    repository: str
+    workflow: str
+    name: str
+    artifact: str = ""
+    suite: str = ""
+    class_name: str = ""
+    project: str = ""
+    occurrence: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class Result:
+    """How a test or a job ended in one attempt of one run."""
+
+    subject: Subject
+    run_id: int
+    attempt: int
+    tree: str
+    # False in a pull request, whatever the name of its branch.
+    on_default_branch: bool
+    # The start of the attempt.
+    at: datetime
+    status: Status
+    failed_tries: int = 0

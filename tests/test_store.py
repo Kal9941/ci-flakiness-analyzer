@@ -21,8 +21,10 @@ from flakiness.models import (
     Job,
     Report,
     Repository,
+    Result,
     Run,
     Status,
+    Subject,
 )
 from flakiness.parsers.junit import parse
 from flakiness.store import MIGRATIONS, ImportResult, Source, Store, StoreError
@@ -345,9 +347,39 @@ def test_database_of_version_1_is_upgraded(tmp_path: Path, monkeypatch: pytest.M
     connection.close()
     with Store(file) as store:
         assert store.add(SOURCE, [one_test("1")]) == ImportResult(0, 1, 0, 0)
-    assert rows(file, "SELECT * FROM executions") == [(5, 9, "failed", 1.5, "boom")]
+    assert rows(file, "SELECT * FROM executions") == [(5, 9, "failed", 1.5, "boom", 0)]
     assert rows(file, "SELECT id, path, run_id, attempt FROM reports") == [(5, "a.xml", None, None)]
     assert rows(file, "PRAGMA user_version") == [(len(MIGRATIONS),)]
+
+
+def test_database_of_version_2_is_upgraded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "a.db"
+    with monkeypatch.context() as patch:
+        patch.setattr("flakiness.store.MIGRATIONS", MIGRATIONS[:2])
+        with with_run(file):
+            pass
+    # Written by hand: today's code writes the columns of version 3.
+    connection = sqlite3.connect(file)
+    with connection:
+        connection.execute(
+            "INSERT INTO reports VALUES"
+            " (5, 'owner/repo', 'CI', 'junit', 'hash', 'a.xml', NULL, 'now', 7, 1)"
+        )
+        connection.execute(
+            "INSERT INTO tests VALUES (9, 'owner/repo', 'CI', 'junit', '', '', 'c', 'n', 1)"
+        )
+        connection.execute("INSERT INTO executions VALUES (5, 9, 'passed', 1.5, NULL)")
+    connection.close()
+    with Store(file):
+        pass
+    assert rows(file, "SELECT * FROM executions") == [(5, 9, "passed", 1.5, None, 0)]
+    assert rows(file, "SELECT run_id, attempt FROM reports") == [(7, 1)]
+
+
+def test_failed_tries_are_stored(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as store:
+        store.add(SOURCE, [one_test("1", "<flakyFailure/><flakyFailure/>")])
+    assert rows(tmp_path / "a.db", "SELECT status, failed_tries FROM executions") == [("passed", 2)]
 
 
 def test_same_content_in_two_attempts_is_two_reports(tmp_path: Path) -> None:
@@ -433,3 +465,65 @@ def test_interrupted_artifact_is_not_known(tmp_path: Path) -> None:
             store.add_artifact(artifact(1), source(1), ArtifactState.STORED, "", interrupted())
         assert store.known_artifacts("owner/repo") == set()
         assert store.count_executions() == 0
+
+
+@pytest.mark.parametrize(
+    ("conclusion", "status"),
+    [
+        ("success", Status.PASSED),
+        ("failure", Status.FAILED),
+        ("timed_out", Status.FAILED),
+        ("cancelled", Status.SKIPPED),
+        ("skipped", Status.SKIPPED),
+        ("neutral", Status.SKIPPED),
+    ],
+)
+def test_job_results(tmp_path: Path, conclusion: str, status: Status) -> None:
+    with Store(tmp_path / "a.db") as store:
+        store.add_repository(Repository(1, "owner/repo", "main"))
+        store.add_run(RUN, [FIRST, SECOND], [replace(JOB_AGAIN, conclusion=conclusion)])
+        assert list(store.job_results()) == [
+            Result(Subject("owner/repo", "CI", "test"), 7, 2, "t0", True, SECOND.started_at, status)
+        ]
+        assert store.count_runs() == 1
+
+
+def test_test_results_know_their_run(tmp_path: Path) -> None:
+    report = loaded(
+        '<testsuites id=""><testsuite name="s" hostname="firefox">'
+        '<testcase classname="c" name="n"/>'
+        '<testcase classname="c" name="n"><flakyFailure/></testcase></testsuite></testsuites>'
+    )
+    with with_run(tmp_path / "a.db") as store:
+        store.add_artifact(artifact(1), source(1), ArtifactState.STORED, "", [report])
+        first = Subject("owner/repo", "CI", "n", "junit", "s", "c", "firefox", 1)
+        assert sorted(store.test_results(), key=lambda r: r.subject.occurrence) == [
+            Result(first, 7, 1, "t0", True, START, Status.PASSED),
+            Result(replace(first, occurrence=2), 7, 1, "t0", True, START, Status.PASSED, 1),
+        ]
+
+
+def test_imported_reports_are_not_results(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as store:
+        store.add(SOURCE, [one_test("1")])
+        assert (list(store.test_results()), store.count_imported_reports()) == ([], 1)
+
+
+@pytest.mark.parametrize(
+    ("event", "branch", "expected"),
+    [
+        ("push", "main", True),
+        ("pull_request", "main", False),
+        ("pull_request_target", "main", False),
+        ("push", "x", False),
+    ],
+)
+def test_result_on_the_default_branch(
+    tmp_path: Path, event: str, branch: str, expected: bool
+) -> None:
+    with Store(tmp_path / "a.db") as store:
+        store.add_repository(Repository(1, "owner/repo", "main"))
+        store.add_run(replace(RUN, event=event, branch=branch), [FIRST], [JOB])
+        store.add_artifact(artifact(1), source(1), ArtifactState.STORED, "", [one_test("1")])
+        (job,), (test,) = store.job_results(), store.test_results()
+    assert (job.on_default_branch, test.on_default_branch) == (expected, expected)

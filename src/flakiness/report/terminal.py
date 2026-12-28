@@ -4,7 +4,7 @@ from collections.abc import Collection, Iterable
 
 from flakiness.analyzer import Summary
 from flakiness.loader import LoadResult, SkippedFile
-from flakiness.models import Execution
+from flakiness.models import Execution, Subject
 
 
 def render(summary: Summary, loaded: LoadResult) -> str:
@@ -33,7 +33,7 @@ def skipped_lines(files: Iterable[SkippedFile]) -> list[str]:
 
 def _failures(failures: Iterable[Execution]) -> Iterable[str]:
     for execution in failures:
-        yield f"  {_title(execution)}"
+        yield f"  {title(execution)}"
         if execution.message:
             yield f"    {execution.message.splitlines()[0]}"
 
@@ -42,17 +42,24 @@ def _slowest(summary: Summary) -> Iterable[str]:
     times = [f"{execution.duration:.2f}s" for execution in summary.slowest]
     width = max(map(len, times), default=0)
     for time, execution in zip(times, summary.slowest, strict=True):
-        yield f"  {time:>{width}}  {_title(execution)}"
+        yield f"  {time:>{width}}  {title(execution)}"
     if summary.without_duration:
         verb = "has" if summary.without_duration == 1 else "have"
         yield f"  {count(summary.without_duration, 'test')} {verb} no duration in the report"
 
 
-def _title(execution: Execution) -> str:
+def title(test: Execution | Subject) -> str:
     # Playwright writes the file path as both the suite and the class.
-    parts = dict.fromkeys((execution.suite, execution.class_name))
-    title = " > ".join(part for part in (*parts, execution.name) if part)
-    return f"{title} [{execution.project}]" if execution.project else title
+    parts = dict.fromkeys((test.suite, test.class_name))
+    text = printable(" > ".join(part for part in (*parts, test.name) if part))
+    return f"{text} [{printable(test.project)}]" if test.project else text
+
+
+def printable(text: str) -> str:
+    """A line break or a control character in a name cannot change the report."""
+    return "".join(
+        c if c.isprintable() else c.encode("unicode_escape").decode("ascii") for c in text
+    )
 
 
 def count(number: int, noun: str) -> str:

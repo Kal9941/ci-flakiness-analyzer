@@ -25,10 +25,16 @@ name = "owner/one"
 name = "owner/two.x"
 artifacts = ["junit*", "reports-api"]
 aliases = { reports-api = "junit-api" }
+ignore_jobs = ["Commit messages", "ping *"]
 """
     assert read_config(written(tmp_path, text, encoding)) == (
         Target("owner/one", ("junit*",), {}),
-        Target("owner/two.x", ("junit*", "reports-api"), {"reports-api": "junit-api"}),
+        Target(
+            "owner/two.x",
+            ("junit*", "reports-api"),
+            {"reports-api": "junit-api"},
+            ("Commit messages", "ping *"),
+        ),
     )
 
 
@@ -52,6 +58,9 @@ ONE = '[[repository]]\nname = "a/b"\n'
         (ONE + 'artifacts = [""]', "a/b: artifacts"),
         (ONE + "aliases = { x = 1 }", "a/b: aliases"),
         (ONE + 'aliases = ["x"]', "a/b: aliases"),
+        (ONE + 'ignore_jobs = "x"', "a/b: ignore_jobs has to be a list of names"),
+        (ONE + "ignore_jobs = [1]", "a/b: ignore_jobs has to be a list of names"),
+        (ONE + 'ignore_jobs = [""]', "a/b: ignore_jobs has to be a list of names"),
         (ONE + '[[repository]]\nname = "A/B"', "A/B: repeated"),
         ("other = 1\n" + ONE, "unknown key other"),
     ],
@@ -63,4 +72,11 @@ def test_invalid_config(tmp_path: Path, text: str, problem: str) -> None:
 
 
 def test_config_of_this_repository_is_valid() -> None:
-    assert len(read_config(ROOT / "flakiness.toml")) == 10
+    targets = {target.name: target for target in read_config(ROOT / "flakiness.toml")}
+    assert len(targets) == 10
+    assert "Commit messages*" in targets["Kal9941/app-save-the-stickman"].ignore_jobs
+
+
+def test_no_job_to_ignore(tmp_path: Path) -> None:
+    (target,) = read_config(written(tmp_path, ONE + "ignore_jobs = []"))
+    assert target.ignore_jobs == ()

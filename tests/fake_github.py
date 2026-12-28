@@ -48,14 +48,16 @@ class FakeRepository:
             }
         )
 
-    def add_job(self, run: int, attempt: int, name: str, start: float) -> None:
+    def add_job(
+        self, run: int, attempt: int, name: str, start: float, conclusion: str = "success"
+    ) -> None:
         jobs = self.jobs.setdefault(run, [])
         jobs.append(
             {
                 "id": run * 1000 + len(jobs),
                 "run_attempt": attempt,
                 "name": name,
-                "conclusion": "success",
+                "conclusion": conclusion,
                 "created_at": minute(start),
                 "started_at": minute(start),
                 "completed_at": minute(start + 1),
