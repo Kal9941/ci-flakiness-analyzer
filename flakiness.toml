@@ -1,0 +1,42 @@
+# The repositories this tool reads. Without "artifacts", it reads the ones named junit*.
+
+[[repository]]
+name = "Kal9941/agents-context-framework"
+
+[[repository]]
+name = "Kal9941/app-save-the-stickman"
+
+[[repository]]
+# No artifact: only its jobs.
+name = "Kal9941/appium-save-the-stickman"
+
+[[repository]]
+name = "Kal9941/ci-flakiness-analyzer"
+
+[[repository]]
+name = "Kal9941/cypress-bdd-suite"
+# The older one does not say its browser. "reports-<browser>" is left out: 1 GB, same tests.
+artifacts = ["junit*", "cypress-test-reports"]
+
+[[repository]]
+name = "Kal9941/db-save-the-stickman"
+
+[[repository]]
+name = "Kal9941/llm-assistant-eval-suite"
+
+[[repository]]
+name = "Kal9941/playwright-e2e-suite"
+
+[[repository]]
+name = "Kal9941/pytest-wallet-api-suite"
+
+[[repository]]
+name = "Kal9941/selenium-java-cucumber-suite"
+artifacts = ["junit*", "reports-ui-*", "reports-api*"]
+[repository.aliases]
+# The same report, before it had an artifact of its own.
+reports-api = "junit-api"
+reports-api-mock = "junit-api-mock"
+reports-ui-chrome = "junit-ui-chrome"
+reports-ui-edge = "junit-ui-edge"
+reports-ui-firefox = "junit-ui-firefox"

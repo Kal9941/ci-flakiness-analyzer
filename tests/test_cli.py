@@ -4,10 +4,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner, Result
 
 from flakiness.cli import app
+from tests.fake_github import FakeGitHub, FakeRepository
 from tests.paths import REAL, SYNTHETIC
+from tests.test_archive import zipped
 
 REPORT = """\
 5 tests in 1 file: 2 passed, 2 failed, 1 skipped
@@ -208,3 +211,108 @@ def test_import_refuses_a_name_that_is_not_text(tmp_path: Path) -> None:
     command = ("import", reports_folder(tmp_path), "--db", tmp_path / "a.db")
     assert run(*command, "--repository", "caf\udce9").exit_code == 2
     assert run(*command, "--repository", "r", "--artifact", "caf\udce9").exit_code == 2
+
+
+CONFIG = """
+[[repository]]
+name = "owner/one"
+[[repository]]
+name = "owner/two"
+"""
+COLLECTED = """\
+owner/one: 1 new run, 2 jobs, 1 report, 1 execution
+  junit-bad of run 1: not a valid zip file: File is not a zip file
+  1 artifact expired
+  1 artifact waits for its run to end
+owner/two: nothing new
+Database {db}: 1 test, 1 execution
+"""
+
+
+@pytest.fixture
+def one() -> FakeRepository:
+    repository = FakeRepository("owner/one")
+    repository.add_run(1, 0)
+    repository.add_job(1, 1, "lint", 0)
+    repository.add_job(1, 1, "test", 1)
+    report = zipped({"r.xml": '<testsuite><testcase name="n"/></testsuite>'})
+    repository.add_artifact(11, 1, 5, report)
+    repository.add_artifact(12, 1, 5, b"x", "junit-bad")
+    repository.add_artifact(13, 1, 5, report, "junit-old", expired=True)
+    repository.add_artifact(14, 1, 15, report, "junit-new")
+    return repository
+
+
+def run_collect(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, fake: FakeGitHub, config: str = CONFIG
+) -> Result:
+    (folder / "flakiness.toml").write_text(config, encoding="utf-8")
+    monkeypatch.setattr("flakiness.cli.GitHub", lambda _token: fake.client())
+    monkeypatch.setenv("GITHUB_TOKEN", "secret-token")
+    return run("collect", "--config", folder / "flakiness.toml", "--db", folder / "a.db")
+
+
+def test_collect_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, one: FakeRepository) -> None:
+    got = run_collect(tmp_path, monkeypatch, FakeGitHub(one, FakeRepository("owner/two")))
+    assert got.stdout == COLLECTED.format(db=tmp_path / "a.db")
+    assert (got.exit_code, got.stderr) == (0, "")
+
+
+def test_collect_invalid_config_is_invalid_usage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeGitHub()
+    got = run_collect(tmp_path, monkeypatch, fake, "[[repository]]")
+    assert got.exit_code == 2
+    assert "repository 1: name" in got.stderr
+    assert not (tmp_path / "a.db").exists()
+    assert fake.requests == []
+
+
+def test_collect_without_a_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "flakiness.toml").write_text(CONFIG, encoding="utf-8")
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setattr("shutil.which", lambda _: None)
+    got = run("collect", "--config", tmp_path / "flakiness.toml", "--db", tmp_path / "a.db")
+    assert (got.exit_code, got.stdout) == (1, "")
+    assert got.stderr == "No GitHub token: set GITHUB_TOKEN or run gh auth login\n"
+    assert not (tmp_path / "a.db").exists()
+
+
+def test_collect_rate_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, one: FakeRepository
+) -> None:
+    one.zips[12] = 429
+    fake = FakeGitHub(one, FakeRepository("owner/two"))
+    got = run_collect(tmp_path, monkeypatch, fake)
+    assert got.exit_code == 1
+    assert got.stdout == (
+        "owner/one: 1 new run, 2 jobs, 1 report, 1 execution\n"
+        f"Database {tmp_path / 'a.db'}: 1 test, 1 execution\n"
+    )
+    assert got.stderr.startswith("GitHub rate limit reached. Run it again after 20")
+    assert "/repos/owner/two" not in fake.requests
+
+
+def test_collect_goes_on_after_a_missing_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, one: FakeRepository
+) -> None:
+    config = CONFIG.replace("owner/two", "owner/zero").replace("owner/one", "owner/two")
+    config = config.replace("owner/zero", "owner/one")
+    got = run_collect(tmp_path, monkeypatch, FakeGitHub(one), config)
+    assert got.exit_code == 1
+    assert got.stderr == "/repos/owner/two: not found, or not visible to this token\n"
+    assert got.stdout.startswith("owner/one: 1 new run,")
+
+
+def test_collect_into_another_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, one: FakeRepository
+) -> None:
+    (tmp_path / "a.db").write_text("<testsuite/>" * 200, encoding="utf-8")
+    before = (tmp_path / "a.db").read_bytes()
+    fake = FakeGitHub(one)
+    got = run_collect(tmp_path, monkeypatch, fake)
+    assert (got.exit_code, got.stdout) == (1, "")
+    assert "is not a flakiness database" in got.stderr
+    assert (tmp_path / "a.db").read_bytes() == before
+    assert fake.requests == []

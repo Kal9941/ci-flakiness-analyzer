@@ -9,11 +9,17 @@ from typing import Annotated, NoReturn
 import typer
 
 from flakiness.analyzer import summarize
+from flakiness.collector import Progress, collect
+from flakiness.config import ConfigError, read_config
+from flakiness.github import GitHub, GitHubError, RateLimitError, find_token
 from flakiness.loader import LoadResult, load_folder
 from flakiness.report.terminal import count, render, skipped_lines, skipped_section
 from flakiness.store import Source, Store, StoreError
 
 Folder = Annotated[Path, typer.Argument(exists=True, file_okay=False, readable=True)]
+Database = Annotated[
+    Path, typer.Option("--db", dir_okay=False, help="SQLite file, created if missing.")
+]
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 
@@ -62,7 +68,7 @@ def analyze(
 @app.command("import")
 def import_reports(
     folder: Folder,
-    db: Annotated[Path, typer.Option(dir_okay=False, help="SQLite file, created if missing.")],
+    db: Database,
     repository: Annotated[
         str, typer.Option(callback=_required_name, help="Whose tests they are: owner/name.")
     ],
@@ -98,6 +104,59 @@ def import_reports(
             "If the files are parts of one run, import each part with its own --artifact.",
             err=True,
         )
+
+
+@app.command("collect")
+def collect_runs(
+    config: Annotated[
+        Path, typer.Option(exists=True, dir_okay=False, help="TOML file with the repositories.")
+    ],
+    db: Database,
+) -> None:
+    """Store the new runs, jobs and test reports of GitHub Actions."""
+    try:
+        targets = read_config(config)
+    except ConfigError as error:
+        raise typer.BadParameter(str(error), param_hint="--config") from error
+    failed = False
+    try:
+        with GitHub(find_token()) as github, Store(db) as store:
+            for target in targets:
+                progress = Progress()
+                try:
+                    collect(github, store, target, progress)
+                except GitHubError as error:
+                    failed = True
+                    if progress != Progress():
+                        typer.echo("\n".join(_progress_lines(target.name, progress)))
+                    if isinstance(error, RateLimitError):
+                        when = f"{error.resume_at.astimezone():%Y-%m-%d %H:%M:%S}"
+                        typer.echo(f"{error}. Run it again after {when}", err=True)
+                        break
+                    typer.echo(str(error), err=True)
+                else:
+                    typer.echo("\n".join(_progress_lines(target.name, progress)))
+            tests, executions = store.count_tests(), store.count_executions()
+    except (GitHubError, StoreError) as error:
+        _fail(str(error))
+    typer.echo(f"Database {db}: {count(tests, 'test')}, {count(executions, 'execution')}")
+    if failed:
+        raise typer.Exit(1)
+
+
+def _progress_lines(name: str, got: Progress) -> list[str]:
+    parts = (
+        *(count(got.runs, "new run"), count(got.jobs, "job")),
+        *(count(got.reports, "report"), count(got.executions, "execution")),
+    )
+    lines = [f"{name}: {', '.join(parts) if got.runs or got.reports else 'nothing new'}"]
+    lines += [f"  {problem}" for problem in got.unusable]
+    if got.expired:
+        lines.append(f"  {count(got.expired, 'artifact')} expired")
+    if got.waiting:
+        verb = "waits for its run" if got.waiting == 1 else "wait for their runs"
+        lines.append(f"  {count(got.waiting, 'artifact')} {verb} to end")
+    return lines
 
 
 def _load(folder: Path) -> LoadResult:
