@@ -1,7 +1,7 @@
 """SQLite history. The only unit that knows SQL."""
 
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -10,6 +10,7 @@ from types import TracebackType
 from typing import Self
 
 from flakiness.loader import LoadedReport
+from flakiness.models import Artifact, ArtifactState, Attempt, Job, Repository, Run
 
 # Seconds to wait for another import to finish.
 LOCK_TIMEOUT = 5.0
@@ -53,6 +54,77 @@ MIGRATIONS = (
     ) STRICT, WITHOUT ROWID;
     CREATE INDEX executions_by_test ON executions (test_id);
     """,
+    """
+    CREATE TABLE repositories (
+      name TEXT PRIMARY KEY,
+      id INTEGER NOT NULL,
+      default_branch TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE runs (
+      id INTEGER PRIMARY KEY,
+      repository TEXT NOT NULL REFERENCES repositories (name),
+      workflow TEXT NOT NULL,
+      event TEXT NOT NULL,
+      branch TEXT NOT NULL,
+      commit_sha TEXT NOT NULL,
+      tree_sha TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX runs_by_code ON runs (repository, workflow, tree_sha);
+    CREATE TABLE attempts (
+      run_id INTEGER NOT NULL REFERENCES runs (id),
+      number INTEGER NOT NULL,
+      conclusion TEXT NOT NULL,
+      started_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (run_id, number)
+    ) STRICT, WITHOUT ROWID;
+    CREATE TABLE jobs (
+      id INTEGER PRIMARY KEY,
+      run_id INTEGER NOT NULL,
+      attempt INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      conclusion TEXT NOT NULL,
+      started_at TEXT NOT NULL,
+      completed_at TEXT,
+      FOREIGN KEY (run_id, attempt) REFERENCES attempts (run_id, number)
+    ) STRICT;
+    CREATE INDEX jobs_by_attempt ON jobs (run_id, attempt);
+    CREATE TABLE artifacts (
+      id INTEGER PRIMARY KEY,
+      run_id INTEGER NOT NULL,
+      attempt INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('stored', 'expired', 'unusable')),
+      detail TEXT NOT NULL,
+      FOREIGN KEY (run_id, attempt) REFERENCES attempts (run_id, number)
+    ) STRICT;
+    CREATE INDEX artifacts_by_attempt ON artifacts (run_id, attempt);
+    CREATE TABLE new_reports (
+      id INTEGER PRIMARY KEY,
+      repository TEXT NOT NULL,
+      workflow TEXT NOT NULL,
+      artifact TEXT NOT NULL,
+      sha256 TEXT NOT NULL,
+      path TEXT NOT NULL,
+      reported_at TEXT,
+      imported_at TEXT NOT NULL,
+      run_id INTEGER,
+      attempt INTEGER,
+      CHECK ((run_id IS NULL) = (attempt IS NULL)),
+      FOREIGN KEY (run_id, attempt) REFERENCES attempts (run_id, number)
+    ) STRICT;
+    INSERT INTO new_reports
+      SELECT id, repository, workflow, artifact, sha256, path, reported_at, imported_at, NULL, NULL
+      FROM reports;
+    DROP TABLE reports;
+    ALTER TABLE new_reports RENAME TO reports;
+    CREATE UNIQUE INDEX imported_reports ON reports (repository, workflow, artifact, sha256)
+      WHERE run_id IS NULL;
+    CREATE UNIQUE INDEX collected_reports ON reports (run_id, attempt, artifact, sha256)
+      WHERE run_id IS NOT NULL;
+    """,
 )
 
 
@@ -67,6 +139,9 @@ class Source:
     repository: str
     workflow: str = ""
     artifact: str = ""
+    # Only for a collected report: the same content in two attempts is two results.
+    run_id: int | None = None
+    attempt: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,18 +180,115 @@ class Store:
 
     def add(self, source: Source, reports: Iterable[LoadedReport]) -> ImportResult:
         """Store the reports that are not known yet: all of them or none."""
-        new_reports = known_reports = new_executions = 0
         with self._transaction():
-            tests_before = self.count_tests()
-            for loaded in reports:
-                report_id = self._add_report(source, loaded)
-                if report_id is None:
-                    known_reports += 1
-                    continue
-                new_reports += 1
-                new_executions += self._add_executions(source, report_id, loaded)
-            new_tests = self.count_tests() - tests_before
-        return ImportResult(new_reports, known_reports, new_executions, new_tests)
+            return self._add_reports(source, reports)
+
+    def add_repository(self, repository: Repository) -> None:
+        """Store a repository. When it has a new name, its history moves to that name."""
+        with self._transaction():
+            self._db.execute(
+                "INSERT INTO repositories (name, id, default_branch) VALUES (?, ?, ?)"
+                " ON CONFLICT DO UPDATE SET id = excluded.id,"
+                " default_branch = excluded.default_branch",
+                (repository.name, repository.id, repository.default_branch),
+            )
+            old_names = self._db.execute(
+                "SELECT name FROM repositories WHERE id = ? AND name <> ?",
+                (repository.id, repository.name),
+            ).fetchall()
+            for (old_name,) in old_names:
+                names = (repository.name, old_name)
+                self._db.execute("UPDATE runs SET repository = ? WHERE repository = ?", names)
+                # "OR IGNORE": what was imported by hand under the new name stays as it is.
+                self._db.execute(
+                    "UPDATE OR IGNORE reports SET repository = ? WHERE repository = ?", names
+                )
+                self._db.execute(
+                    "UPDATE OR IGNORE tests SET repository = ? WHERE repository = ?", names
+                )
+                self._db.execute("DELETE FROM repositories WHERE name = ?", (old_name,))
+
+    def add_run(self, run: Run, attempts: Sequence[Attempt], jobs: Sequence[Job]) -> int:
+        """Store a run and return how many jobs are new. What is stored already is kept."""
+        with self._transaction():
+            self._db.execute(
+                "INSERT INTO runs"
+                " (id, repository, workflow, event, branch, commit_sha, tree_sha, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                (
+                    *(run.id, run.repository, run.workflow, run.event, run.branch),
+                    *(run.commit, run.tree, run.created_at.isoformat()),
+                ),
+            )
+            self._db.executemany(
+                "INSERT INTO attempts (run_id, number, conclusion, started_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                [
+                    (run.id, a.number, a.conclusion, *_texts(a.started_at, a.updated_at))
+                    for a in attempts
+                ],
+            )
+            new_jobs = self._db.executemany(
+                "INSERT INTO jobs"
+                " (id, run_id, attempt, name, conclusion, started_at, completed_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                [
+                    (
+                        *(j.id, run.id, j.attempt, j.name, j.conclusion),
+                        *_texts(j.started_at, j.completed_at),
+                    )
+                    for j in jobs
+                ],
+            )
+            return new_jobs.rowcount
+
+    def add_artifact(
+        self,
+        artifact: Artifact,
+        source: Source,
+        state: ArtifactState,
+        detail: str,
+        reports: Iterable[LoadedReport],
+    ) -> ImportResult:
+        """Store an artifact and its reports together: a known artifact is complete."""
+        with self._transaction():
+            self._db.execute(
+                "INSERT INTO artifacts (id, run_id, attempt, name, created_at, state, detail)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    *(artifact.id, artifact.run_id, source.attempt, artifact.name),
+                    *(artifact.created_at.isoformat(), state.value, detail),
+                ),
+            )
+            return self._add_reports(source, reports)
+
+    def known_attempts(self, repository: str) -> dict[int, tuple[Attempt, ...]]:
+        """The stored attempts of each run, in order."""
+        with self._errors("cannot be read"):
+            found = self._db.execute(
+                "SELECT run_id, number, conclusion, started_at, updated_at FROM attempts"
+                " JOIN runs ON runs.id = run_id WHERE repository = ? ORDER BY run_id, number",
+                (repository,),
+            ).fetchall()
+        attempts: dict[int, tuple[Attempt, ...]] = {}
+        for run_id, number, conclusion, started_at, updated_at in found:
+            attempt = Attempt(
+                number,
+                conclusion,
+                datetime.fromisoformat(started_at),
+                datetime.fromisoformat(updated_at),
+            )
+            attempts[run_id] = (*attempts.get(run_id, ()), attempt)
+        return attempts
+
+    def known_artifacts(self, repository: str) -> set[int]:
+        with self._errors("cannot be read"):
+            found = self._db.execute(
+                "SELECT artifacts.id FROM artifacts JOIN runs ON runs.id = run_id"
+                " WHERE repository = ?",
+                (repository,),
+            ).fetchall()
+        return {int(row[0]) for row in found}
 
     def count_tests(self) -> int:
         with self._errors("cannot be read"):
@@ -126,16 +298,31 @@ class Store:
         with self._errors("cannot be read"):
             return self._number("SELECT count(*) FROM executions")
 
+    def _add_reports(self, source: Source, reports: Iterable[LoadedReport]) -> ImportResult:
+        new_reports = known_reports = new_executions = 0
+        tests_before = self.count_tests()
+        for loaded in reports:
+            report_id = self._add_report(source, loaded)
+            if report_id is None:
+                known_reports += 1
+                continue
+            new_reports += 1
+            new_executions += self._add_executions(source, report_id, loaded)
+        new_tests = self.count_tests() - tests_before
+        return ImportResult(new_reports, known_reports, new_executions, new_tests)
+
     def _add_report(self, source: Source, loaded: LoadedReport) -> int | None:
         report = loaded.report
         time = report.reported_at
         row = self._db.execute(
             "INSERT INTO reports"
-            " (repository, workflow, artifact, sha256, path, reported_at, imported_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id",
+            " (repository, workflow, artifact, sha256, path, reported_at, imported_at,"
+            " run_id, attempt)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id",
             (
                 *(source.repository, source.workflow, source.artifact, report.sha256),
                 *(_storable(loaded.path), time and time.isoformat(), datetime.now(UTC).isoformat()),
+                *(source.run_id, source.attempt),
             ),
         ).fetchone()
         return None if row is None else int(row[0])
@@ -208,6 +395,10 @@ class Store:
             if error.sqlite_errorname == "SQLITE_NOTADB":
                 problem = "is not a flakiness database"
             raise StoreError(f"{self._path} {problem}: {error}") from error
+
+
+def _texts(*times: datetime | None) -> tuple[str | None, ...]:
+    return tuple(None if time is None else time.isoformat() for time in times)
 
 
 def _storable(text: str) -> str:

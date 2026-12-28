@@ -1,6 +1,6 @@
 [project]
 name = "ci-flakiness-analyzer"
-version = "0.2.0"
+version = "0.3.0"
 description = "Reads test reports of CI runs to find flaky and slow tests"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -8,6 +8,7 @@ license = "MIT"
 authors = [{ name = "Klismam Monteiro" }]
 dependencies = [
     "defusedxml>=0.7.1,<0.8",
+    "httpx>=0.29,<0.30",
     "typer>=0.30,<1",
 ]
 
