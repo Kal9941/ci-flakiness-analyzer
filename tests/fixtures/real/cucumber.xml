@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="Cucumber" time="83.273" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-24T21:19:54.266319859Z">
+  <testcase classname="Accessibility" name="Should have no serious or critical violation on the login page" time="2.619">
+    <system-out>
+Given I am on the login page................................................passed
+Then the page has no serious or critical accessibility violation............passed
+</system-out>
+  </testcase>
+  <testcase classname="Accessibility" name="Should have no serious or critical violation on the &lt;page&gt; page - #1.1: Should have no serious or critical violation on the inventory page" time="3.478">
+    <system-out>
+Given I go to the "inventory" page with a product in the cart...............passed
+Then the page has no serious or critical accessibility violation............passed
+</system-out>
+  </testcase>
+  <testcase classname="Accessibility" name="Should have no serious or critical violation on the &lt;page&gt; page - #1.2: Should have no serious or critical violation on the product details page" time="3.577">
+    <system-out>
+Given I go to the "product details" page with a product in the cart.........passed
+Then the page has no serious or critical accessibility violation............passed
+</system-out>
+  </testcase>
+</testsuite>

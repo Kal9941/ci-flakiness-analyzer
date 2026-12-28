@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites>
+  <testcase name="every changelog version records its agent rules, and the newest one is the current version" time="0.002734" classname="test" />
+  <testcase name="every rule and flow of the template is in the agent rules history" time="0.002131" classname="test" />
+  <testcase name="up-to-date project passes; repository without .agents is only listed" time="0.140267" classname="test" />
+</testsuites>

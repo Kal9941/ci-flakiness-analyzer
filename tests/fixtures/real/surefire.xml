@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="io.github.kal9941.saucedemo.unit.CommandLogTest" time="0.05" tests="3" errors="0" skipped="0" failures="0">
+  <testcase name="Should render one line per command with its offset, target, duration and result" classname="io.github.kal9941.saucedemo.unit.CommandLogTest" time="0.003" />
+  <testcase name="Should show text typed into a field without a type attribute" classname="io.github.kal9941.saucedemo.unit.CommandLogTest" time="0.001" />
+  <testcase name="Should keep a pair of different commands that does not repeat as two lines" classname="io.github.kal9941.saucedemo.unit.CommandLogTest" time="0.005" />
+</testsuite>

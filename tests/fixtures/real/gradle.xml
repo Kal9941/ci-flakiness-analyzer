@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="com.kal9941.forca.AppLanguageTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-26T02:17:38.314Z" time="0.198">
+  <testcase name="numbers" classname="com.kal9941.forca.AppLanguageTest" time="0.051" />
+  <testcase name="unknownTagIsEnglish" classname="com.kal9941.forca.AppLanguageTest" time="0.001" />
+  <testcase name="dailyLabels" classname="com.kal9941.forca.AppLanguageTest" time="0.028" />
+</testsuite>
