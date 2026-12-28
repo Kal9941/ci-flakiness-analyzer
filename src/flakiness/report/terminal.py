@@ -1,6 +1,6 @@
 """Summary to plain text."""
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 
 from flakiness.analyzer import Summary
 from flakiness.loader import LoadResult, SkippedFile
@@ -10,7 +10,7 @@ from flakiness.models import Execution
 def render(summary: Summary, loaded: LoadResult) -> str:
     sections = [
         [
-            f"{_count(summary.total, 'test')} in {_count(loaded.files_read, 'file')}: "
+            f"{count(summary.total, 'test')} in {count(loaded.files_read, 'file')}: "
             f"{summary.passed} passed, {summary.failed} failed, {summary.skipped} skipped"
         ]
     ]
@@ -19,8 +19,12 @@ def render(summary: Summary, loaded: LoadResult) -> str:
     if summary.slowest or summary.without_duration:
         sections.append([f"Slowest ({len(summary.slowest)})", *_slowest(summary)])
     if loaded.skipped:
-        sections.append([f"Skipped files ({len(loaded.skipped)})", *skipped_lines(loaded.skipped)])
+        sections.append(skipped_section(loaded.skipped))
     return "\n\n".join("\n".join(lines) for lines in sections)
+
+
+def skipped_section(files: Collection[SkippedFile]) -> list[str]:
+    return [f"Skipped files ({len(files)})", *skipped_lines(files)]
 
 
 def skipped_lines(files: Iterable[SkippedFile]) -> list[str]:
@@ -41,7 +45,7 @@ def _slowest(summary: Summary) -> Iterable[str]:
         yield f"  {time:>{width}}  {_title(execution)}"
     if summary.without_duration:
         verb = "has" if summary.without_duration == 1 else "have"
-        yield f"  {_count(summary.without_duration, 'test')} {verb} no duration in the report"
+        yield f"  {count(summary.without_duration, 'test')} {verb} no duration in the report"
 
 
 def _title(execution: Execution) -> str:
@@ -51,5 +55,5 @@ def _title(execution: Execution) -> str:
     return f"{title} [{execution.project}]" if execution.project else title
 
 
-def _count(number: int, noun: str) -> str:
+def count(number: int, noun: str) -> str:
     return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
