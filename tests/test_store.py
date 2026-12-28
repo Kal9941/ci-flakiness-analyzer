@@ -1,8 +1,11 @@
 import sqlite3
-from collections.abc import Iterator
+import subprocess
+import sys
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 import pytest
 from hypothesis import given, settings
@@ -11,7 +14,7 @@ from hypothesis import strategies as st
 from flakiness.loader import LoadedReport
 from flakiness.models import Execution, Report, Status
 from flakiness.parsers.junit import parse
-from flakiness.store import ImportResult, Source, Store, StoreError
+from flakiness.store import MIGRATIONS, ImportResult, Source, Store, StoreError
 from tests.paths import SYNTHETIC
 
 SOURCE = Source("owner/repo", "CI", "junit")
@@ -189,3 +192,100 @@ def test_order_and_repetition_do_not_change_the_result(
     items: list[LoadedReport], data: st.DataObject
 ) -> None:
     assert stored(data.draw(st.permutations(items + items))) == stored(items)
+
+
+KILLED_IMPORT = """
+import os, sys
+from pathlib import Path
+from flakiness.store import Store
+from tests.test_store import SOURCE, loaded
+
+def reports():
+    for i in range(2000):
+        failure = f"<failure>{'x' * 500}</failure>"
+        yield loaded(f'<testsuite><testcase name="{i}">{failure}</testcase></testsuite>')
+    os._exit(9)
+
+store = Store(Path(sys.argv[1]))
+store._db.execute("PRAGMA cache_size = 1")  # writes to the disk before the end
+store.add(SOURCE, reports())
+"""
+
+
+def test_killed_import_leaves_the_database_usable(tmp_path: Path) -> None:
+    file = tmp_path / "a.db"
+    with Store(file) as store:
+        store.add(SOURCE, [one_test("1")])
+    killed = subprocess.run([sys.executable, "-c", KILLED_IMPORT, str(file)], check=False)  # noqa: S603
+    assert killed.returncode == 9
+    assert (tmp_path / "a.db-journal").stat().st_size > 0
+    with Store(file) as store:
+        assert (store.count_tests(), store.count_executions()) == (1, 1)
+
+
+def test_locked_database_is_not_called_foreign(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = tmp_path / "a.db"
+    with Store(file):
+        pass
+    monkeypatch.setattr("flakiness.store.LOCK_TIMEOUT", 0.0)
+    other = sqlite3.connect(file, autocommit=True)
+    try:
+        other.execute("BEGIN EXCLUSIVE")
+        with pytest.raises(StoreError, match=r"cannot be opened: database is locked"):
+            Store(file)
+    finally:
+        other.close()
+
+
+def test_special_sqlite_name_is_a_normal_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    connected: list[object] = []
+    connect: Callable[..., sqlite3.Connection] = sqlite3.connect
+
+    def spy(database: object, *args: Any, **options: Any) -> sqlite3.Connection:
+        connected.append(database)
+        return connect(tmp_path / "a.db", *args, **options)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sqlite3, "connect", spy)
+    with Store(Path(":memory:")):
+        pass
+    assert connected == [tmp_path / ":memory:"]
+
+
+def test_file_name_with_invalid_characters_is_stored(tmp_path: Path) -> None:
+    report = one_test("1").report
+    with Store(tmp_path / "a.db") as store:
+        assert store.add(SOURCE, [LoadedReport("bad\udce9.xml", report)]).new_reports == 1
+    assert rows(tmp_path / "a.db", "SELECT path FROM reports") == [("bad?.xml",)]
+
+
+def test_future_migration_can_rebuild_a_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with Store(tmp_path / "a.db") as store:
+        store.add(SOURCE, [one_test("1")])
+    rebuild = """
+    CREATE TABLE new_reports (id INTEGER PRIMARY KEY, sha256 TEXT NOT NULL) STRICT;
+    INSERT INTO new_reports SELECT id, sha256 FROM reports;
+    DROP TABLE reports;
+    ALTER TABLE new_reports RENAME TO reports;
+    """
+    monkeypatch.setattr("flakiness.store.MIGRATIONS", (*MIGRATIONS, rebuild))
+    with Store(tmp_path / "a.db") as store:
+        assert store.count_executions() == 1
+    assert rows(tmp_path / "a.db", "PRAGMA user_version") == [(2,)]
+
+
+def test_migration_that_breaks_references_is_undone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with Store(tmp_path / "a.db") as store:
+        store.add(SOURCE, [one_test("1")])
+    monkeypatch.setattr("flakiness.store.MIGRATIONS", (*MIGRATIONS, "DELETE FROM reports;"))
+    with pytest.raises(StoreError, match="broken references"):
+        Store(tmp_path / "a.db")
+    assert rows(tmp_path / "a.db", "SELECT count(*) FROM reports") == [(1,)]

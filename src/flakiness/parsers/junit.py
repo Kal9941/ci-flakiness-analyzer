@@ -15,6 +15,8 @@ from defusedxml.ElementTree import ParseError, fromstring
 from flakiness.models import Execution, Report, Status
 
 MESSAGE_LIMIT = 4096
+# An older date is a placeholder, such as 1970 or year 1.
+FIRST_YEAR = 2000
 # Surefire: "1,234.5". Any other comma is ambiguous ("0,5") and gives no duration.
 THOUSANDS = re.compile(r"[1-9]\d{0,2}(,\d{3})+(\.\d+)?")
 
@@ -99,9 +101,10 @@ def _reported_at(root: Element) -> datetime | None:
 def _time(text: str) -> datetime | None:
     try:
         time = datetime.fromisoformat(text)
-        return (time if time.tzinfo else time.replace(tzinfo=UTC)).astimezone(UTC)
+        time = (time if time.tzinfo else time.replace(tzinfo=UTC)).astimezone(UTC)
     except (ValueError, OverflowError):
         return None
+    return time if time.year >= FIRST_YEAR else None
 
 
 def _duration(text: str | None) -> float | None:

@@ -179,3 +179,32 @@ def test_import_into_another_file(tmp_path: Path) -> None:
     assert (got.exit_code, got.stdout) == (1, "")
     assert "is not a flakiness database" in got.stderr
     assert target.read_bytes() == before
+
+
+def test_import_warns_when_two_files_have_the_same_test(tmp_path: Path) -> None:
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    for name, result in (("a", ""), ("b", "<failure/>")):
+        (reports / f"{name}.xml").write_text(
+            f'<testsuite name="s"><testcase name="works">{result}</testcase></testsuite>',
+            encoding="utf-8",
+        )
+    got = run("import", reports, "--db", tmp_path / "a.db", "--repository", "me/app")
+    assert got.exit_code == 0
+    assert got.stderr == (
+        "Warning: 1 test appears in more than one file and is stored as several runs of it.\n"
+        "If the files are parts of one run, import each part with its own --artifact.\n"
+    )
+
+
+def test_import_does_not_warn_about_a_copy_of_the_same_file(tmp_path: Path) -> None:
+    got = run(
+        "import", reports_folder(tmp_path), "--db", tmp_path / "a.db", "--repository", "me/app"
+    )
+    assert got.stderr == ""
+
+
+def test_import_refuses_a_name_that_is_not_text(tmp_path: Path) -> None:
+    command = ("import", reports_folder(tmp_path), "--db", tmp_path / "a.db")
+    assert run(*command, "--repository", "caf\udce9").exit_code == 2
+    assert run(*command, "--repository", "r", "--artifact", "caf\udce9").exit_code == 2

@@ -1,6 +1,7 @@
 """Folder of reports to executions."""
 
 import os
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,6 +33,18 @@ class LoadResult:
     @property
     def files_read(self) -> int:
         return len(self.reports)
+
+    @property
+    def tests_in_many_files(self) -> int:
+        """Tests with the same identity in files that are not copies of each other."""
+        contents = {loaded.report.sha256: loaded.report for loaded in self.reports}
+        files = Counter(
+            (e.suite, e.project, e.class_name, e.name)
+            for report in contents.values()
+            for e in report.executions
+            if e.occurrence == 1
+        )
+        return sum(number > 1 for number in files.values())
 
 
 def load_folder(folder: Path) -> LoadResult:

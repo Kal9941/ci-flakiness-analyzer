@@ -37,10 +37,16 @@ def main(
             stream.reconfigure(errors="replace")
 
 
-def _not_blank(text: str) -> str:
+def _name(text: str) -> str:
+    if not text.isprintable():
+        raise typer.BadParameter("it has characters that cannot be stored")
+    return text.strip()
+
+
+def _required_name(text: str) -> str:
     if not text.strip():
         raise typer.BadParameter("it cannot be empty")
-    return text.strip()
+    return _name(text)
 
 
 @app.command()
@@ -58,16 +64,18 @@ def import_reports(
     folder: Folder,
     db: Annotated[Path, typer.Option(dir_okay=False, help="SQLite file, created if missing.")],
     repository: Annotated[
-        str, typer.Option(callback=_not_blank, help="Whose tests they are: owner/name.")
+        str, typer.Option(callback=_required_name, help="Whose tests they are: owner/name.")
     ],
-    workflow: Annotated[str, typer.Option(help="CI workflow of the reports.")] = "",
-    artifact: Annotated[str, typer.Option(help="Report set, such as junit-firefox.")] = "",
+    workflow: Annotated[str, typer.Option(callback=_name, help="CI workflow of the reports.")] = "",
+    artifact: Annotated[
+        str, typer.Option(callback=_name, help="Report set, such as junit-firefox.")
+    ] = "",
 ) -> None:
     """Store the reports of a folder in a database. Known reports are not stored again."""
     loaded = _load(folder)
     try:
         with Store(db) as store:
-            got = store.add(Source(repository, workflow.strip(), artifact.strip()), loaded.reports)
+            got = store.add(Source(repository, workflow, artifact), loaded.reports)
             tests, executions = store.count_tests(), store.count_executions()
     except StoreError as error:
         _fail(str(error))
@@ -78,6 +86,18 @@ def import_reports(
     )
     if loaded.skipped:
         typer.echo("\n" + "\n".join(skipped_section(loaded.skipped)))
+    if repeated := loaded.tests_in_many_files:
+        verb = (
+            "appears in more than one file and is"
+            if repeated == 1
+            else ("appear in more than one file and are")
+        )
+        pronoun = "it" if repeated == 1 else "them"
+        typer.echo(
+            f"Warning: {count(repeated, 'test')} {verb} stored as several runs of {pronoun}.\n"
+            "If the files are parts of one run, import each part with its own --artifact.",
+            err=True,
+        )
 
 
 def _load(folder: Path) -> LoadResult:

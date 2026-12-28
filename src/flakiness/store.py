@@ -11,6 +11,9 @@ from typing import Self
 
 from flakiness.loader import LoadedReport
 
+# Seconds to wait for another import to finish.
+LOCK_TIMEOUT = 5.0
+
 # "FLKY": tells this database from the one of another application.
 APPLICATION_ID = 0x464C4B59
 
@@ -77,13 +80,14 @@ class ImportResult:
 class Store:
     def __init__(self, path: Path) -> None:
         self._path = path
-        if path.exists() and path.stat().st_size:
-            self._check()
         with self._errors("cannot be opened"):
-            self._db = sqlite3.connect(path, autocommit=True)
-            self._db.execute("PRAGMA foreign_keys = ON")
+            # The full path: SQLite gives names such as ":memory:" another meaning.
+            self._db = sqlite3.connect(path.absolute(), timeout=LOCK_TIMEOUT, autocommit=True)
         try:
+            self._check()
             self._migrate()
+            # After the migrations: a table that others refer to can only be rebuilt without it.
+            self._db.execute("PRAGMA foreign_keys = ON")
         except BaseException:
             self._db.close()
             raise
@@ -115,10 +119,12 @@ class Store:
         return ImportResult(new_reports, known_reports, new_executions, new_tests)
 
     def count_tests(self) -> int:
-        return self._number("SELECT count(*) FROM tests")
+        with self._errors("cannot be read"):
+            return self._number("SELECT count(*) FROM tests")
 
     def count_executions(self) -> int:
-        return self._number("SELECT count(*) FROM executions")
+        with self._errors("cannot be read"):
+            return self._number("SELECT count(*) FROM executions")
 
     def _add_report(self, source: Source, loaded: LoadedReport) -> int | None:
         report = loaded.report
@@ -129,7 +135,7 @@ class Store:
             " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id",
             (
                 *(source.repository, source.workflow, source.artifact, report.sha256),
-                *(loaded.path, time and time.isoformat(), datetime.now(UTC).isoformat()),
+                *(_storable(loaded.path), time and time.isoformat(), datetime.now(UTC).isoformat()),
             ),
         ).fetchone()
         return None if row is None else int(row[0])
@@ -157,31 +163,30 @@ class Store:
         return len(executions)
 
     def _check(self) -> None:
-        """Look at an existing file without changing it."""
-        with self._errors("is not a flakiness database"):
-            db = sqlite3.connect(f"{self._path.resolve().as_uri()}?mode=ro", uri=True)
-            try:
-                (objects,) = db.execute("SELECT count(*) FROM sqlite_schema").fetchone()
-                (application,) = db.execute("PRAGMA application_id").fetchone()
-                (version,) = db.execute("PRAGMA user_version").fetchone()
-            finally:
-                db.close()
+        """Refuse a file that is not ours. It only reads, but lets SQLite undo a killed import."""
+        with self._errors("cannot be opened"):
+            objects = self._number("SELECT count(*) FROM sqlite_schema")
+            application = self._number("PRAGMA application_id")
+            version = self._number("PRAGMA user_version")
         if objects and application != APPLICATION_ID:
             raise StoreError(f"{self._path} is not a flakiness database")
         if version > len(MIGRATIONS):
             raise StoreError(f"{self._path} was created by a newer version of this tool")
 
     def _migrate(self) -> None:
+        if self._number("PRAGMA user_version") == len(MIGRATIONS):
+            return
         with self._transaction():
             version = self._number("PRAGMA user_version")
             for number, script in enumerate(MIGRATIONS[version:], version + 1):
                 self._db.executescript(script)
                 self._db.execute(f"PRAGMA user_version = {number}")
                 self._db.execute(f"PRAGMA application_id = {APPLICATION_ID}")
+            if self._db.execute("PRAGMA foreign_key_check").fetchone():
+                raise StoreError(f"{self._path} cannot be upgraded: broken references")
 
     def _number(self, query: str) -> int:
-        with self._errors("cannot be read"):
-            return int(self._db.execute(query).fetchone()[0])
+        return int(self._db.execute(query).fetchone()[0])
 
     @contextmanager
     def _transaction(self) -> Iterator[None]:
@@ -200,4 +205,11 @@ class Store:
         try:
             yield
         except sqlite3.Error as error:
+            if error.sqlite_errorname == "SQLITE_NOTADB":
+                problem = "is not a flakiness database"
             raise StoreError(f"{self._path} {problem}: {error}") from error
+
+
+def _storable(text: str) -> str:
+    """A file name can hold bytes that are not text, which SQLite refuses."""
+    return text.encode("utf-8", "replace").decode()

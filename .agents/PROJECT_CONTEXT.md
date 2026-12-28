@@ -21,8 +21,8 @@ Command-line tool that reads the test history of GitHub Actions, stores it in SQ
 
 | Type | Qty | Scope | Notes |
 |---|---|---|---|
-| unit | 82 | `tests/test_*.py` | 1 starts a real process, 2 use Hypothesis |
-| **Total** | **82** | | <!-- R-COUNT --> |
+| unit | 92 | `tests/test_*.py` | 2 start a real process, 2 use Hypothesis |
+| **Total** | **92** | | <!-- R-COUNT --> |
 
 > Tests only, every type included. One row per type; with one row per file, add a `Subtotal <type>` row for each type. The Total row is the source of the count (`AGENTS.md` `[R-COUNT]`).
 
@@ -89,9 +89,9 @@ docs/      design and plans
 ### 10.0 Index `[HOT]`
 | File · group | Identifiers | Qty | Area | Routes · PR |
 |---|---|---|---|---|
-| `tests/test_junit.py` | parser | 30 | XML → executions | — |
-| `tests/test_cli.py` | command | 18 | printed report, import, exit codes | — |
-| `tests/test_store.py` | database | 15 | import, identity, foreign files | — |
+| `tests/test_junit.py` | parser | 31 | XML → executions | — |
+| `tests/test_cli.py` | command | 21 | printed report, import, exit codes | — |
+| `tests/test_store.py` | database | 21 | import, identity, foreign files | — |
 | `tests/test_formats.py` | samples | 9 | 8 test tools | — |
 | `tests/test_analyzer.py` | summary | 5 | totals, ranking, order | — |
 | `tests/test_loader.py` | folder | 5 | subfolders, skipped files and folders | — |
@@ -99,9 +99,9 @@ docs/      design and plans
 ### 10.1 What each file validates
 | # | Location | Name | What it does/validates |
 |---|---|---|---|
-| 1 | `tests/test_junit.py` | 13 functions, 30 cases | statuses, unusable times (9), error of a whole suite, namespace, message limit, nested suites, invalid files (4), 2 real excerpts, Playwright project and occurrence, time of the report (7), hash |
-| 2 | `tests/test_cli.py` | 18 functions | import (6), project in the title, full text, `--slowest`, exit codes 0, 1 and 2, legacy console in a real process |
+| 1 | `tests/test_junit.py` | 13 functions, 31 cases | statuses, unusable times (9), error of a whole suite, namespace, message limit, nested suites, invalid files (4), 2 real excerpts, Playwright project and occurrence, time of the report (8), hash |
+| 2 | `tests/test_cli.py` | 21 functions | import (9), project in the title, full text, `--slowest`, exit codes 0, 1 and 2, legacy console in a real process |
 | 3 | `tests/test_analyzer.py` | 5 functions | ranking without skipped or untimed tests; order property (Hypothesis) |
 | 4 | `tests/test_loader.py` | 5 functions | Windows junctions, relative names, any case of `.xml`, unreadable file and folder |
-| 5 | `tests/test_store.py` | 13 functions, 15 cases | import twice, two runs, other source (3), interrupted import, not a database, newer version, order and repetition (Hypothesis) |
+| 5 | `tests/test_store.py` | 19 functions, 21 cases | killed import (real process), locked file, migrations (2), import twice, two runs, other source (3), interrupted import, not a database, newer version, order and repetition (Hypothesis) |
 | 6 | `tests/test_formats.py` | 2 functions, 9 cases | first identity of each tool; no data of the machine in the excerpts |

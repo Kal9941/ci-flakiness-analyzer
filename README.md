@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![AI Governance](https://img.shields.io/badge/AI%20Governance-ACF-blueviolet?style=for-the-badge)](#-ai-agent-governance-agents)
 
-> **82 tests** · command line · reads JUnit reports, shows failures and slow tests and keeps the history in SQLite; the goal is to find flaky tests in the history of GitHub Actions, with a visual dashboard for QA. <!-- R-COUNT -->
+> **92 tests** · command line · reads JUnit reports, shows failures and slow tests and keeps the history in SQLite; the goal is to find flaky tests in the history of GitHub Actions, with a visual dashboard for QA. <!-- R-COUNT -->
 
 **Status: v0.2.** It reads the reports of a local folder and stores them in a database. It does **not** detect flaky tests yet: it still has to collect the history from GitHub (v0.3) and compare it (v0.4). What is planned is marked as planned.
 
@@ -17,7 +17,7 @@
 | :--- | :--- | :--- |
 | **Reads real reports** | one parser for nested suites, cases outside a suite and missing fields | 10 reports from 8 of my repositories (pytest, Playwright, Cypress, Cucumber, Surefire, Gradle, node:test, pgTAP): 2,924 results, the same number as in the files (2026-12-28) |
 | **Knows the same test in the next run** | identity by repository, workflow, artifact, suite, browser, class, name and position | two consecutive real runs of Playwright, pytest and Cypress: 1,018 results, 509 tests, and the second run added no new test (2026-12-28) |
-| **Importing twice changes nothing** | each report is known by the hash of its content; one import is one transaction | the same 6 folders imported again: 0 new reports. An import that breaks halfway leaves nothing behind |
+| **Importing twice changes nothing** | each report is known by the hash of its content; one import is one transaction | the same 6 folders imported again: 0 new reports. An import that is interrupted, or whose process is killed, leaves nothing behind |
 | **Never invents a duration** | a missing or invalid time is "no duration", not zero; an ambiguous one (`0,5`) too | 615 of 657 pgTAP and node:test results have no time; they are counted and left out of the ranking |
 | **Says what it did not read** | a broken file, an XML that is not JUnit or a folder without permission is listed with the reason | a folder with nothing readable, or with no test, ends with an error and never looks like a success |
 | **Order does not matter** | property-based test with Hypothesis over shuffled results | it found a tie between an empty and a missing failure message before the first release |
@@ -86,13 +86,13 @@ Planned tools: Python 3.13, uv, Typer, httpx, SQLite and Jinja2; tested with pyt
 
 | File | Tests | Covers |
 | :--- | ---: | :--- |
-| `tests/test_junit.py` | 30 | statuses, durations, times, identity, broken suites, invalid files |
-| `tests/test_cli.py` | 18 | the printed report, the import, exit codes, special characters |
-| `tests/test_store.py` | 15 | repeated imports, interrupted import, files of other programs |
+| `tests/test_junit.py` | 31 | statuses, durations, times, identity, broken suites, invalid files |
+| `tests/test_cli.py` | 21 | the printed report, the import, exit codes, special characters |
+| `tests/test_store.py` | 21 | repeated imports, killed and interrupted imports, files of other programs, migrations |
 | `tests/test_formats.py` | 9 | one excerpt of a real report per test tool |
 | `tests/test_analyzer.py` | 5 | totals, ranking, order of the input |
 | `tests/test_loader.py` | 5 | subfolders, skipped files, unreadable files and folders |
-| **Total** | **82** | <!-- R-COUNT --> |
+| **Total** | **92** | <!-- R-COUNT --> |
 
 Reports in `tests/fixtures/real/` are excerpts of real runs. Those in `tests/fixtures/synthetic/` are made up, because the real reports collected so far have no failure.
 
@@ -146,6 +146,8 @@ Run the tests with `uv run pytest`.
 
 ### Limitations
 
+- A report with no time and no duration, such as pgTAP, is the same file at every clean run, so repeated runs of it are stored once. v0.3 will tell them apart by the run on GitHub.
+- Two files of one folder with the same test are stored as two runs of it, with a warning. Give each part of a run its own `--artifact`.
 - The history is stored and not used yet: no command reads flakiness from it.
 - A test that is renamed or moved starts a new history.
 - Tests with the same name in one file are told apart only by their order.
