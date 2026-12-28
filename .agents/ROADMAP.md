@@ -4,7 +4,7 @@
 
 ## 1. Status
 - **194 tests**, all unit <!-- R-COUNT -->
-- **Resume here:** v0.3 on the branch `feat/collector`, waiting for its pull request; next is P1-03 (v0.4): write its plan from design §8 and the notes of §5.
+- **Resume here:** v0.3.0 released (2026-12-28); next is P1-03 (v0.4): write its plan from design §8 and the notes of §5.
 - Active exceptions (disabled, pending validation, intentionally red): none.
 
 ---
@@ -60,6 +60,7 @@
 - Scope and "done when": design §8.
 #### P1-06 v0.7 Always on
 - Scope and "done when": design §8.
+- The default token of the workflow is enough for the public repositories (tested in PR #4).
 - The first JUnit artifacts expire on 2027-03-21: collect before that, by hand until this release exists. The local database is `flakiness.db`, out of git.
 
 ### 🟢 P2 — Continuous improvements
