@@ -105,3 +105,8 @@ def test_no_run() -> None:
 def test_a_name_cannot_imitate_a_line_of_the_report() -> None:
     lines = rendered(finding(Subject("me/app", "CI", "a\nFlaky jobs\x1b[2J")))
     assert "    a\\nFlaky jobs\\x1b[2J" in lines
+
+
+def test_every_attempt_is_named() -> None:
+    lines = rendered(finding(runs=(RunEvidence(5, (1,), (2, 3, 4, 5), 0),)))
+    assert any("passed in attempts 2, 3, 4, 5: " in line for line in lines)

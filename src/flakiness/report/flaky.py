@@ -83,24 +83,27 @@ def _newest(evidence: Sequence[str]) -> Iterator[str]:
 
 
 def _run_text(run: RunEvidence) -> str:
-    passed = f"passed in {_numbers('attempt', run.passed)}"
+    passed = f"passed in {_attempts(run.passed)}"
     if not run.failed:
         return f"failed {count(run.failed_tries, 'time')} before it {passed}"
     noun = "failed try" if run.failed_tries == 1 else "failed tries"
     tries = f" after {run.failed_tries} {noun}" if run.failed_tries else ""
-    return f"failed in {_numbers('attempt', run.failed)}, {passed}{tries}"
+    return f"failed in {_attempts(run.failed)}, {passed}{tries}"
 
 
 def _code_text(code: CodeEvidence) -> str:
-    failed, passed = _numbers("run", code.failed), _numbers("run", code.passed)
-    return f"same code: failed in {failed}, passed in {passed}"
+    return f"same code: failed in {_runs(code.failed)}, passed in {_runs(code.passed)}"
 
 
-def _numbers(noun: str, numbers: Sequence[int]) -> str:
+def _attempts(numbers: Sequence[int]) -> str:
+    return f"{'attempt' if len(numbers) == 1 else 'attempts'} {', '.join(map(str, numbers))}"
+
+
+def _runs(ids: Sequence[int]) -> str:
     """The newest ones, and how many more there are."""
-    shown = ", ".join(map(str, numbers[-MAX_RUNS:]))
-    more = f" and {len(numbers) - MAX_RUNS} more" if len(numbers) > MAX_RUNS else ""
-    return f"{noun if len(numbers) == 1 else noun + 's'} {shown}{more}"
+    shown = ", ".join(map(str, ids[-MAX_RUNS:]))
+    more = f" and {len(ids) - MAX_RUNS} more" if len(ids) > MAX_RUNS else ""
+    return f"{'run' if len(ids) == 1 else 'runs'} {shown}{more}"
 
 
 def _rate(rate: Rate) -> str:
