@@ -231,9 +231,11 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 - Squash merges change the SHA: group "same code" by `head_commit.tree_id`, not by commit (5 groups × 188 in 8 repositories). 2026-12-28.
 - Attempt 2 lists the jobs that did not run again with a new id, `run_attempt=2` and the old `started_at`: count a job by name + `started_at`. 2026-12-28, run 51143418549.
 - Artifacts of every attempt stay, with the same name and no attempt number: link them by `created_at`. 2026-12-28.
+- `runs/<id>/jobs?filter=all` gives every attempt in one request; an artifact belongs to the attempt whose time window has its `created_at` (541 of 541). 2026-12-28, v0.3.
+- Runs with the event `dynamic` are Pages and Dependabot, not the CI of the repository. 2026-12-28, v0.3.
 - JUnit `hostname` is the project in Playwright and the runner machine in pytest and Gradle: use it for identity only in Playwright, whose root `<testsuites>` is the only one with an `id`. 2026-12-28.
 - Identity is stable: two consecutive real runs of Playwright, pytest and Cypress had the same tests, none missing or new. 2026-12-28, PR #2.
-- The real reports collected so far have no failure, and pgTAP ones have no time or duration: failure cases need synthetic fixtures. 2026-12-28.
+- Real failures are rare (4 in 69,022 results), and pgTAP ones have no time or duration: failure cases need synthetic fixtures. 2026-12-28.
 
 ## 5. Reports, runner and diagnostics `[R-ERR]`
 - CI uploads `junit-<os>` (JUnit of this project, 90 days)

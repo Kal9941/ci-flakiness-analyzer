@@ -5,9 +5,9 @@
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![AI Governance](https://img.shields.io/badge/AI%20Governance-ACF-blueviolet?style=for-the-badge)](#-ai-agent-governance-agents)
 
-> **92 tests** · command line · reads JUnit reports, shows failures and slow tests and keeps the history in SQLite; the goal is to find flaky tests in the history of GitHub Actions, with a visual dashboard for QA. <!-- R-COUNT -->
+> **182 tests** · command line · collects runs, jobs and JUnit reports from GitHub Actions, keeps the history in SQLite and shows failures and slow tests; the goal is to find flaky tests in the history of GitHub Actions, with a visual dashboard for QA. <!-- R-COUNT -->
 
-**Status: v0.2.** It reads the reports of a local folder and stores them in a database. It does **not** detect flaky tests yet: it still has to collect the history from GitHub (v0.3) and compare it (v0.4). What is planned is marked as planned.
+**Status: v0.3.** It collects the history of GitHub Actions, or the reports of a local folder, into a database. It does **not** detect flaky tests yet: comparing the history comes in v0.4. What is planned is marked as planned.
 
 ---
 
@@ -16,6 +16,8 @@
 | Capability | Implementation | Result |
 | :--- | :--- | :--- |
 | **Reads real reports** | one parser for nested suites, cases outside a suite and missing fields | 10 reports from 8 of my repositories (pytest, Playwright, Cypress, Cucumber, Surefire, Gradle, node:test, pgTAP): 2,924 results, the same number as in the files (2026-12-28) |
+| **Collects only what is new** | each run, attempt, job and artifact is stored once, on its own; an interrupted collection continues from there | 10 repositories: 625 runs, 541 artifacts, 69,022 results. The second collection made 23 requests, downloaded nothing and found the one run that ended in between (2026-12-28) |
+| **Puts each report in its attempt** | by the time the artifact was created; copied jobs are dropped by name and start time | 541 of 541 artifacts inside the time of their attempt; the test that failed and then passed in one real Cypress run is stored with both results |
 | **Knows the same test in the next run** | identity by repository, workflow, artifact, suite, browser, class, name and position | two consecutive real runs of Playwright, pytest and Cypress: 1,018 results, 509 tests, and the second run added no new test (2026-12-28) |
 | **Importing twice changes nothing** | each report is known by the hash of its content; one import is one transaction | the same 6 folders imported again: 0 new reports. An import that is interrupted, or whose process is killed, leaves nothing behind |
 | **Never invents a duration** | a missing or invalid time is "no duration", not zero; an ambiguous one (`0,5`) too | 615 of 657 pgTAP and node:test results have no time; they are counted and left out of the ranking |
@@ -56,7 +58,10 @@ The tool only **suggests** tests for quarantine. It never changes a test or a CI
 | [`parsers/junit.py`](src/flakiness/parsers/junit.py) | XML to results: statuses, durations and what is refused |
 | [`loader.py`](src/flakiness/loader.py) | a folder to results, plus the files that were skipped and why |
 | [`analyzer.py`](src/flakiness/analyzer.py) | results to numbers, as pure functions |
-| [`store.py`](src/flakiness/store.py) | schema, migrations and the all-or-nothing import; the only file with SQL |
+| [`collector.py`](src/flakiness/collector.py) | what is new, which attempt a report belongs to, which jobs are copies |
+| [`github.py`](src/flakiness/github.py) | paging, rate limit, retries; the token never leaves the API host or enters a message |
+| [`archive.py`](src/flakiness/archive.py) | a zip read in memory, with limits on what it can expand to |
+| [`store.py`](src/flakiness/store.py) | schema, migrations and the all-or-nothing writes; the only file with SQL |
 | [`cli.py`](src/flakiness/cli.py) | arguments and exit codes, no rules |
 | [`test_analyzer.py`](tests/test_analyzer.py) | the property that the input order never changes the summary |
 
@@ -64,7 +69,7 @@ The tool only **suggests** tests for quarantine. It never changes a test or a CI
 
 ## 🏗️ Architecture
 
-The local path (folder, parser, SQLite, analyzer, terminal) works today. The collector, the use of the stored history and the HTML dashboard are planned.
+Two paths work today: GitHub to SQLite (`collect`), and a local folder to the terminal (`analyze`) or to SQLite (`import`). The use of the stored history and the HTML dashboard are planned.
 
 ```mermaid
 graph LR
@@ -78,7 +83,7 @@ graph LR
     A --> D["HTML dashboard"]
 ```
 
-Planned tools: Python 3.13, uv, Typer, httpx, SQLite and Jinja2; tested with pytest, Hypothesis, respx and Playwright. The [full design](docs/superpowers/specs/2026-12-28-ci-flakiness-analyzer-design.md) has the rules, the alternatives that were rejected and the known risks.
+Tools: Python 3.13, uv, Typer, httpx and SQLite; tested with pytest and Hypothesis. Planned: Jinja2, and Playwright for the tests of the dashboard. The [full design](docs/superpowers/specs/2026-12-28-ci-flakiness-analyzer-design.md) has the rules, the alternatives that were rejected and the known risks.
 
 ---
 
@@ -87,14 +92,18 @@ Planned tools: Python 3.13, uv, Typer, httpx, SQLite and Jinja2; tested with pyt
 | File | Tests | Covers |
 | :--- | ---: | :--- |
 | `tests/test_junit.py` | 31 | statuses, durations, times, identity, broken suites, invalid files |
-| `tests/test_cli.py` | 21 | the printed report, the import, exit codes, special characters |
-| `tests/test_store.py` | 21 | repeated imports, killed and interrupted imports, files of other programs, migrations |
+| `tests/test_github.py` | 33 | real answers of the API, paging, rate limit, retries, expired files, what an error may show |
+| `tests/test_store.py` | 29 | repeated imports, attempts, killed and interrupted writes, files of other programs, migrations |
+| `tests/test_cli.py` | 27 | the printed report, the import, the collection, exit codes, special characters |
+| `tests/test_config.py` | 19 | values, defaults and mistakes in the configuration file |
+| `tests/test_collector.py` | 14 | second collection, copied jobs, attempts, interruptions, unusable artifacts |
+| `tests/test_archive.py` | 10 | damaged, encrypted and oversized archives |
 | `tests/test_formats.py` | 9 | one excerpt of a real report per test tool |
 | `tests/test_analyzer.py` | 5 | totals, ranking, order of the input |
 | `tests/test_loader.py` | 5 | subfolders, skipped files, unreadable files and folders |
-| **Total** | **92** | <!-- R-COUNT --> |
+| **Total** | **182** | <!-- R-COUNT --> |
 
-Reports in `tests/fixtures/real/` are excerpts of real runs. Those in `tests/fixtures/synthetic/` are made up, because the real reports collected so far have no failure.
+Reports in `tests/fixtures/real/` are excerpts of real runs. Those in `tests/fixtures/synthetic/` are made up, because the excerpts were taken from runs with no failure. No test uses the network: the answers of the API in `tests/fixtures/github/` are recorded, cut to the fields in use.
 
 ---
 
@@ -140,14 +149,48 @@ Database history.db: 31 tests, 31 executions
 
 Use the same `--repository`, `--workflow` and `--artifact` at every import: they are part of the identity of a test.
 
-Exit codes: `0` done, `1` nothing could be read or stored, `2` invalid usage. Failed tests in a report do not change the exit code.
+### Collect from GitHub
+
+List the repositories in a file. [`flakiness.toml`](flakiness.toml) is the one of this project:
+
+```toml
+[[repository]]
+name = "me/app"
+artifacts = ["junit*", "reports-ui"]     # default: ["junit*"]
+aliases = { reports-ui = "junit-ui" }    # an old name of the same report: one history per test
+```
+
+```bash
+uv run flakiness collect --config flakiness.toml --db flakiness.db
+```
+
+End of the first collection of this project (2026-12-28):
+
+```text
+Kal9941/playwright-e2e-suite: 124 new runs, 1778 jobs, 2 reports, 690 executions
+Kal9941/pytest-wallet-api-suite: 80 new runs, 654 jobs, 146 reports, 34986 executions
+Kal9941/selenium-java-cucumber-suite: 76 new runs, 561 jobs, 278 reports, 9632 executions
+Database flakiness.db: 4661 tests, 69022 executions
+```
+
+It took 28 minutes, nearly all of it waiting for GitHub, one request at a time. The next one took 29 seconds.
+
+The token comes from `GITHUB_TOKEN` or, without it, from `gh auth token`. Reading is enough: the tool only makes GET requests, and never stores or prints the token. When the rate limit of GitHub is reached, it says when to run it again and continues from there.
+
+### Exit codes
+
+`0` done, `1` something could not be read, collected or stored, `2` invalid usage. Failed tests in a report do not change the exit code.
 
 Run the tests with `uv run pytest`.
 
 ### Limitations
 
-- A report with no time and no duration, such as pgTAP, is the same file at every clean run, so repeated runs of it are stored once. v0.3 will tell them apart by the run on GitHub.
-- Two files of one folder with the same test are stored as two runs of it, with a warning. Give each part of a run its own `--artifact`.
+- GitHub deletes artifacts after at most 90 days: what was not collected before that is lost. Runs and jobs stay longer.
+- The runs that GitHub starts for itself (Pages, Dependabot) are not collected.
+- A run is collected only when it ends.
+- A report that was imported by hand and also collected counts twice.
+- `import`: a report with no time and no duration, such as pgTAP, is the same file at every clean run, so repeated runs of it are stored once. `collect` tells them apart by run and attempt.
+- `import`: two files of one folder with the same test are stored as two runs of it, with a warning. Give each part of a run its own `--artifact`.
 - The history is stored and not used yet: no command reads flakiness from it.
 - A test that is renamed or moved starts a new history.
 - Tests with the same name in one file are told apart only by their order.
@@ -185,11 +228,11 @@ Session skills in `.agents/skills/`: `init-project-context`, `update-context`, `
 | :--- | :--- | :--- |
 | Basic | **v0.1** ✅ | Minimum: read a folder of JUnit files, show totals, failures and the slowest tests; CI |
 | Basic | **v0.2** ✅ | Memory: SQLite, repeated imports with no duplicates, reports of 8 test tools |
-| Intermediate | **v0.3** | Collector: runs, attempts, jobs and reports from the GitHub API |
+| Intermediate | **v0.3** ✅ | Collector: runs, attempts, jobs and reports from the GitHub API |
 | Intermediate | **v0.4** | Detection: confirmed and probable flaky tests and jobs, flip and failure rates |
 | Advanced | **v0.5** | Report: Markdown and HTML, weekly trend, slow tests |
 | Advanced | **v0.6** | QA dashboard: filters, execution grid, page per test and per run, heatmap |
-| Advanced | **v0.7** | Always on: daily run over 8 repositories, history kept, GitHub Pages |
+| Advanced | **v0.7** | Always on: daily run over the repositories, history kept, GitHub Pages |
 | Complex | **v0.8** | Confidence: intervals, insufficient data, quarantine suggestions with reasons |
 | Complex | **v1.0** | Proof: a simulator with known flaky tests, precision and recall, real results published |
 | Complex | **v1.1** | In the pull request: an Action that comments when a failure matches a known flaky test |

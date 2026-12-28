@@ -3,8 +3,8 @@
 > **Updated:** 2026-12-28 · **How to read:** hot up to `<!-- end-hot -->` — §1 numbers, §2 backlog table (title + 1 line), §3 pointer, §4 multi-session. Cold: §5 body of each item (open with `Grep "#### P1-01"`). Validation and delivery history: `LOGS.md`.
 
 ## 1. Status
-- **92 tests** — (count per file/group, numbers only; same source as `PROJECT_CONTEXT.md` §1) <!-- R-COUNT -->
-- **Resume here:** v0.2.0 released (2026-12-28); next is P1-02 (v0.3): write its plan from design §8 and the notes of §5. Best before 2027-03-21, when the first JUnit reports expire.
+- **182 tests**, all unit <!-- R-COUNT -->
+- **Resume here:** v0.3 on the branch `feat/collector`, waiting for its pull request; next is P1-03 (v0.4): write its plan from design §8 and the notes of §5.
 - Active exceptions (disabled, pending validation, intentionally red): none.
 
 ---
@@ -14,7 +14,6 @@
 
 | ID | Item | Summary | Detail |
 |---|---|---|---|
-| P1-02 | v0.3 Collector | runs, attempts, jobs and artifacts from GitHub | §5 |
 | P1-03 | v0.4 Detection | confirmed and probable flaky, tests and jobs | §5 |
 | P1-04 | v0.5 Report | Markdown and HTML with weekly trend | §5 |
 | P1-05 | v0.6 QA dashboard | filters, grid, test and run pages, heatmap | §5 |
@@ -22,6 +21,7 @@
 | P2-01 | v0.8 Confidence | intervals, insufficient data, quarantine suggestion | §5 |
 | P2-02 | v1.0 Proof | simulator, precision and recall, real results | §5 |
 | P2-04 | Findings of the v0.1 review | small robustness and CI items | §5 |
+| P2-05 | Faster first collection | 28 minutes for 10 repositories, all of it waiting | §5 |
 | P2-03 | v1.1 In the PR | reusable Action that comments on known flaky tests | §5 |
 
 ---
@@ -48,15 +48,11 @@
 ### 🔴 P0 — Infrastructure and stability
 
 ### 🟡 P1 — Pending rules and features
-#### P1-02 v0.3 Collector
-- Scope and "done when": design §8.
-- The key of a report must include run and attempt, not only the content: a pgTAP report has no time and is the same file at every clean run (review of v0.2).
-- Several files of one artifact and attempt are one set, not several runs. Take the repository name as the API writes it.
-- The oldest JUnit artifacts expire on 2027-03-21 (`pytest-wallet-api-suite`) and 2027-03-24 (the other 7 repositories); job results do not depend on them.
-- The database changes by a new migration: the `UNIQUE` of `reports` has to be rebuilt (`AGENTS.md` §3.7, SQLite).
-- Check first whether the default token of one repository can download artifacts of another public one (design §11).
 #### P1-03 v0.4 Detection
 - Scope and "done when": design §8.
+- First real case: Cypress run 50938632972, "Should wait for every product image to load", failed in attempt 1 and passed in attempt 2. It is the only one in 69,022 results (2026-12-28); the other known fail-then-pass runs have no failing report, so they are for the job level.
+- Two files of one attempt are two reports with the same `run_id` and `attempt`: treat them as one set.
+- `reports-<browser>` of Cypress (1 GB) and `grid-chrome` of Selenium are not collected.
 - An occurrence above 1 is weaker evidence: the number shifts when repeated tests are reordered or filtered.
 #### P1-04 v0.5 Report
 - Scope and "done when": design §8.
@@ -64,6 +60,7 @@
 - Scope and "done when": design §8.
 #### P1-06 v0.7 Always on
 - Scope and "done when": design §8.
+- The first JUnit artifacts expire on 2027-03-21: collect before that, by hand until this release exists. The local database is `flakiness.db`, out of git.
 
 ### 🟢 P2 — Continuous improvements
 #### P2-01 v0.8 Confidence
@@ -72,6 +69,9 @@
 - Scope and "done when": design §8.
 #### P2-03 v1.1 In the PR
 - Scope and "done when": design §8.
+#### P2-05 Faster first collection
+- Measured on 2026-12-28: 0.9 s per list of jobs and 0.7 s per download, one at a time; 4 at a time gave 0.6 s and 0.3 s. Parsing and database take almost nothing.
+- GitHub asks for serial requests, and the next collections take half a minute: only worth it if a full collection has to be repeated.
 #### P2-04 Findings of the v0.1 review
 - Names and messages: escape control characters and line breaks before printing (a name can imitate a section of the report).
 - A failure with only `type` shows no reason: fall back to `type`.
