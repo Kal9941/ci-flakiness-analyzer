@@ -345,9 +345,39 @@ def test_database_of_version_1_is_upgraded(tmp_path: Path, monkeypatch: pytest.M
     connection.close()
     with Store(file) as store:
         assert store.add(SOURCE, [one_test("1")]) == ImportResult(0, 1, 0, 0)
-    assert rows(file, "SELECT * FROM executions") == [(5, 9, "failed", 1.5, "boom")]
+    assert rows(file, "SELECT * FROM executions") == [(5, 9, "failed", 1.5, "boom", 0)]
     assert rows(file, "SELECT id, path, run_id, attempt FROM reports") == [(5, "a.xml", None, None)]
     assert rows(file, "PRAGMA user_version") == [(len(MIGRATIONS),)]
+
+
+def test_database_of_version_2_is_upgraded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "a.db"
+    with monkeypatch.context() as patch:
+        patch.setattr("flakiness.store.MIGRATIONS", MIGRATIONS[:2])
+        with with_run(file):
+            pass
+    # Written by hand: today's code writes the columns of version 3.
+    connection = sqlite3.connect(file)
+    with connection:
+        connection.execute(
+            "INSERT INTO reports VALUES"
+            " (5, 'owner/repo', 'CI', 'junit', 'hash', 'a.xml', NULL, 'now', 7, 1)"
+        )
+        connection.execute(
+            "INSERT INTO tests VALUES (9, 'owner/repo', 'CI', 'junit', '', '', 'c', 'n', 1)"
+        )
+        connection.execute("INSERT INTO executions VALUES (5, 9, 'passed', 1.5, NULL)")
+    connection.close()
+    with Store(file):
+        pass
+    assert rows(file, "SELECT * FROM executions") == [(5, 9, "passed", 1.5, None, 0)]
+    assert rows(file, "SELECT run_id, attempt FROM reports") == [(7, 1)]
+
+
+def test_failed_tries_are_stored(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as store:
+        store.add(SOURCE, [one_test("1", "<flakyFailure/><flakyFailure/>")])
+    assert rows(tmp_path / "a.db", "SELECT status, failed_tries FROM executions") == [("passed", 2)]
 
 
 def test_same_content_in_two_attempts_is_two_reports(tmp_path: Path) -> None:

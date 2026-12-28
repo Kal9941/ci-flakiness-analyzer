@@ -131,3 +131,17 @@ def test_time_of_the_report(timestamps: list[str], expected: str | None) -> None
 def test_hash_is_of_the_content() -> None:
     content = (REAL / "pytest.xml").read_bytes()
     assert parse(content).sha256 == hashlib.sha256(content).hexdigest()
+
+
+def test_retries_stated_by_the_report() -> None:
+    got = parse_text(
+        '<testsuite><testcase name="flaky"><flakyFailure message="late" type="t">'
+        "<stackTrace>line 3</stackTrace></flakyFailure><flakyError/></testcase>"
+        '<testcase name="broken"><failure message="boom"/><rerunFailure/></testcase>'
+        '<testcase name="clean"/></testsuite>'
+    )
+    assert [(e.name, e.status, e.failed_tries, e.message) for e in got] == [
+        ("flaky", Status.PASSED, 2, "late\nline 3"),
+        ("broken", Status.FAILED, 0, "boom"),
+        ("clean", Status.PASSED, 0, None),
+    ]

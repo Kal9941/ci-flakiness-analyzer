@@ -23,6 +23,8 @@ class Execution:
     project: str = ""
     # Which one, when the same test appears more than once in a report.
     occurrence: int = 1
+    # Tries that failed before it passed, when the report tells them.
+    failed_tries: int = 0
 
 
 @dataclass(frozen=True, slots=True)

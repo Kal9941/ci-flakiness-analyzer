@@ -125,6 +125,10 @@ MIGRATIONS = (
     CREATE UNIQUE INDEX collected_reports ON reports (run_id, attempt, artifact, sha256)
       WHERE run_id IS NOT NULL;
     """,
+    """
+    ALTER TABLE executions
+      ADD COLUMN failed_tries INTEGER NOT NULL DEFAULT 0 CHECK (failed_tries >= 0);
+    """,
 )
 
 
@@ -341,11 +345,12 @@ class Store:
                 test,
             )
             self._db.execute(
-                "INSERT INTO executions (report_id, test_id, status, duration, message)"
-                " SELECT ?, id, ?, ?, ? FROM tests WHERE repository = ? AND workflow = ?"
+                "INSERT INTO executions"
+                " (report_id, test_id, status, duration, message, failed_tries)"
+                " SELECT ?, id, ?, ?, ?, ? FROM tests WHERE repository = ? AND workflow = ?"
                 " AND artifact = ? AND suite = ? AND project = ? AND class_name = ?"
                 " AND name = ? AND occurrence = ?",
-                (report_id, e.status.value, e.duration, e.message, *test),
+                (report_id, e.status.value, e.duration, e.message, e.failed_tries, *test),
             )
         return len(executions)
 

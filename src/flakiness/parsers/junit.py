@@ -15,6 +15,9 @@ from defusedxml.ElementTree import ParseError, fromstring
 from flakiness.models import Execution, Report, Status
 
 MESSAGE_LIMIT = 4096
+# Surefire and Playwright: a try that failed before the one that passed. "rerunFailure" is not
+# one of them: that test failed every time.
+FAILED_TRIES = {"flakyFailure", "flakyError"}
 # An older date is a placeholder, such as 1970 or year 1.
 FIRST_YEAR = 2000
 # Surefire: "1,234.5". Any other comma is ambiguous ("0,5") and gives no duration.
@@ -68,12 +71,15 @@ def _executions(node: Element, suite: str, project: str, playwright: bool) -> It
 
 def _execution(case: Element, suite: str, project: str) -> Execution:
     problem = next((c for c in case if _tag(c) in {"failure", "error"}), None)
+    failed_tries: list[Element] = []
     if problem is not None:
         status = Status.FAILED
     elif any(_tag(child) == "skipped" for child in case):
         status = Status.SKIPPED
     else:
         status = Status.PASSED
+        failed_tries = [child for child in case if _tag(child) in FAILED_TRIES]
+        problem = next(iter(failed_tries), None)
     return Execution(
         suite=suite,
         class_name=case.get("classname", ""),
@@ -82,6 +88,7 @@ def _execution(case: Element, suite: str, project: str) -> Execution:
         duration=_duration(case.get("time")),
         message=None if problem is None else _message(problem),
         project=project,
+        failed_tries=len(failed_tries),
     )
 
 
@@ -119,7 +126,11 @@ def _duration(text: str | None) -> float | None:
 
 
 def _message(problem: Element) -> str | None:
-    parts = (problem.get("message", "").strip(), (problem.text or "").strip())
+    trace = next((child.text for child in problem if _tag(child) == "stackTrace"), None)
+    parts = (
+        problem.get("message", "").strip(),
+        (problem.text or "").strip() or (trace or "").strip(),
+    )
     return "\n".join(part for part in parts if part)[:MESSAGE_LIMIT] or None
 
 
