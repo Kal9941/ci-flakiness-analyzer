@@ -1,0 +1,21 @@
+{
+  "total_count": 1,
+  "workflow_runs": [
+    {
+      "id": 51143418549,
+      "name": "Selenium Tests Pipeline",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 2,
+      "head_branch": "main",
+      "head_sha": "f1a2f685d33b7492989bfc4c6c8634a82d712952",
+      "created_at": "2026-12-22T19:01:38Z",
+      "run_started_at": "2026-12-22T19:07:39Z",
+      "updated_at": "2026-12-22T19:09:00Z",
+      "head_commit": {
+        "tree_id": "bc2df41833aed399e87f88a9a0b8ee217616ec75"
+      }
+    }
+  ]
+}
