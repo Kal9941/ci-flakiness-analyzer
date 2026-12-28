@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![AI Governance](https://img.shields.io/badge/AI%20Governance-ACF-blueviolet?style=for-the-badge)](#-ai-agent-governance-agents)
 
-> **248 tests** · command line · collects runs, jobs and JUnit reports from GitHub Actions, keeps the history in SQLite and finds the tests and jobs that fail and pass on the same code; the goal is a visual dashboard for QA. <!-- R-COUNT -->
+> **253 tests** · command line · collects runs, jobs and JUnit reports from GitHub Actions, keeps the history in SQLite and finds the tests and jobs that fail and pass on the same code; the goal is a visual dashboard for QA. <!-- R-COUNT -->
 
 **Status: v0.4.** It collects the history of GitHub Actions into a database and lists the flaky tests and jobs, with the evidence for each one, in the terminal. The HTML report and the dashboard come next. What is planned is marked as planned.
 
@@ -94,17 +94,17 @@ Tools: Python 3.13, uv, Typer, httpx and SQLite; tested with pytest and Hypothes
 | :--- | ---: | :--- |
 | `tests/test_junit.py` | 32 | statuses, retries, durations, times, identity, broken suites, invalid files |
 | `tests/test_github.py` | 34 | real answers of the API, paging, rate limit, retries, expired files, what an error may show |
-| `tests/test_store.py` | 42 | repeated imports, history of tests and jobs, attempts, killed and interrupted writes, files of other programs, migrations |
+| `tests/test_store.py` | 43 | repeated imports, history of tests and jobs, attempts, killed and interrupted writes, files of other programs, migrations |
 | `tests/test_cli.py` | 35 | the printed reports, the import, the collection, exit codes, special characters |
 | `tests/test_config.py` | 23 | values, defaults and mistakes in the configuration file |
 | `tests/test_collector.py` | 23 | second collection, copied jobs, attempts, interruptions, unusable artifacts, renamed repositories |
-| `tests/test_detector.py` | 20 | evidence, what is not evidence, rates, order; 3 properties |
+| `tests/test_detector.py` | 24 | evidence, what is not evidence, rates, order; 3 properties |
 | `tests/test_archive.py` | 11 | damaged, encrypted and oversized archives |
 | `tests/test_flaky_report.py` | 9 | the text of each kind of evidence, long lists, empty database |
 | `tests/test_formats.py` | 9 | one excerpt of a real report per test tool |
 | `tests/test_analyzer.py` | 5 | totals, ranking, order of the input |
 | `tests/test_loader.py` | 5 | subfolders, skipped files, unreadable files and folders |
-| **Total** | **248** | <!-- R-COUNT --> |
+| **Total** | **253** | <!-- R-COUNT --> |
 
 Reports in `tests/fixtures/real/` are excerpts of real runs. Those in `tests/fixtures/synthetic/` are made up, because the excerpts were taken from runs with no failure. No test uses the network: the answers of the API in `tests/fixtures/github/` are recorded, cut to the fields in use.
 
@@ -219,15 +219,18 @@ Run the tests with `uv run pytest`.
 - A report that was imported by hand and also collected counts twice.
 - `import`: a report with no time and no duration, such as pgTAP, is the same file at every clean run, so repeated runs of it are stored once. `collect` tells them apart by run and attempt.
 - `import`: two files of one folder with the same test are stored as two runs of it, with a warning. Give each part of a run its own `--artifact`.
-- A pull request run tests the merge with its base branch, so the same content can hide a change in the base. That is why this evidence is only *probable*.
+- A pull request run tests the merge with its base branch, so the same content can hide a change in the base. A job can also do something else on a push than on a pull request. That is why this evidence is only *probable*.
 - The report of a flaky job does not say in which step it failed: open the run.
 - Imported reports have no run, so `report` leaves them out and says how many.
 - A test that is renamed or moved starts a new history.
-- Tests with the same name in one file are told apart only by their order.
+- Tests with the same name in one file are told apart only by their order: when the order changes, two of them can look flaky.
+- A failure that has a name only when it fails, such as `(whole suite)` or a Mocha `"before each" hook`, is never compared with a pass. It is counted as "never seen passing"; the flaky job usually shows it.
+- `ignore_jobs`: a pattern that matches no job gives no warning, and `[` has to be written `[[]`.
+- Opening a database of an older version upgrades it, also with `report`; the older version cannot open it anymore.
 - The browser is known only in Playwright reports. For the other tools, give each browser its own `--artifact`.
 - Only the Playwright `id` in the first line of the report tells that it is from Playwright: a tool that rewrites the file may lose it.
 - A suite that breaks outside its tests counts as one failure, named `(whole suite)`.
-- Retries inside a run are seen only when the report states them: Surefire does, Playwright does with `includeRetries`. The Cypress reporter writes a plain pass, so a test that Cypress tried again looks stable.
+- Retries inside a run are seen only when the report states them: Surefire does, Playwright does with `includeRetries`. The Cypress reporter writes a plain pass, so a test that Cypress tried again looks stable. A retry written as a second result with the same name is read as another test.
 - A Playwright or Surefire report that was stored before v0.4 keeps no record of its retries.
 
 ---

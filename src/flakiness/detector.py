@@ -3,6 +3,7 @@
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from enum import StrEnum
 from itertools import pairwise
 
@@ -66,7 +67,7 @@ class Detection:
     findings: tuple[Finding, ...]
     # How many tests or jobs were compared.
     subjects: int
-    # The ones that failed and have no evidence of flakiness.
+    # The ones that failed and cannot be compared with a pass of the same code.
     failed_only: int
 
 
@@ -123,7 +124,7 @@ def _run_evidence(ran: Iterable[Result]) -> tuple[RunEvidence, ...]:
     for result in ran:
         by_run[result.run_id].append(result)
     evidence = []
-    for run_id, results in by_run.items():
+    for run_id, results in sorted(by_run.items(), key=_last_failure):
         failed = tuple(r.attempt for r in results if r.status is Status.FAILED)
         passed = tuple(r.attempt for r in results if r.status is Status.PASSED)
         tries = sum(r.failed_tries for r in results if r.status is Status.PASSED)
@@ -138,7 +139,7 @@ def _code_evidence(ran: Iterable[Result]) -> tuple[CodeEvidence, ...]:
         if result.tree:
             by_tree[result.tree].append(result)
     evidence = []
-    for tree, results in by_tree.items():
+    for tree, results in sorted(by_tree.items(), key=_last_failure):
         # A dictionary keeps the order by time, without repetition.
         failed = dict.fromkeys(r.run_id for r in results if r.status is Status.FAILED)
         passed = dict.fromkeys(r.run_id for r in results if r.status is Status.PASSED)
@@ -147,6 +148,12 @@ def _code_evidence(ran: Iterable[Result]) -> tuple[CodeEvidence, ...]:
             others = tuple(run for run in passed if run not in failed)
             evidence.append(CodeEvidence(tree, tuple(failed), others or tuple(passed)))
     return tuple(evidence)
+
+
+def _last_failure(group: tuple[object, Sequence[Result]]) -> tuple[datetime, int]:
+    """When it failed for the last time. A group with no failure is no evidence."""
+    times = [(r.at, r.run_id) for r in group[1] if r.status is Status.FAILED or r.failed_tries]
+    return max(times, default=(datetime.min.replace(tzinfo=UTC), 0))
 
 
 def _rate(count: int, executions: int, possible: int) -> Rate:

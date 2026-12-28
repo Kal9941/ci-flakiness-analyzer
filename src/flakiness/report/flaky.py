@@ -27,7 +27,7 @@ def render_flaky(tests: Detection, jobs: Detection, history: History) -> str:
         sections += [list(_findings("tests", tests)), list(_findings("jobs", jobs))]
     if tests.failed_only or jobs.failed_only:
         failed = f"{count(tests.failed_only, 'test')}, {count(jobs.failed_only, 'job')}"
-        sections.append([f"Failed, with no evidence of flakiness: {failed}"])
+        sections.append([f"Failed, and never seen passing on the same code: {failed}"])
     return "\n\n".join("\n".join(lines) for lines in sections)
 
 

@@ -101,6 +101,28 @@ def test_flips_are_ordered_by_time_and_only_on_the_default_branch() -> None:
     assert got.failures == Rate(3, 12, 0.25)
 
 
+def test_flips_follow_the_time_and_not_the_number_of_the_run() -> None:
+    # Run 1 was created first and ran in the middle of the others.
+    late = [replace(result(1, s, n), at=result(5, s, n).at) for n, s in ((3, "F"), (4, "P"))]
+    got = only(*late, *(result(n, "P") for n in range(2, 10)))
+    assert got.flips == Rate(2, 10, 2 / 9)
+
+
+@pytest.mark.parametrize("statuses", ["PS", "SP"])
+def test_a_skip_in_another_file_does_not_hide_the_pass(statuses: str) -> None:
+    got = only(result(1, "F", 1), *(result(1, s, 2) for s in statuses))
+    assert got.runs == (RunEvidence(1, (1,), (2,), 0),)
+
+
+def test_evidence_is_ordered_by_the_last_failure() -> None:
+    codes = [result(1, "F", tree="a"), result(2, "P", tree="a")]
+    codes += [result(3, "F", tree="b"), result(4, "P", tree="b"), result(9, "F", tree="a")]
+    assert [code.tree for code in only(*codes).codes] == ["b", "a"]
+    runs = [result(1, "F", 1), result(1, "P", 2), result(2, "F", 1), result(2, "P", 2)]
+    again = replace(result(1, "F", 3), at=result(9, "F").at)
+    assert [run.run_id for run in only(*runs, again).runs] == [2, 1]
+
+
 def test_order_of_the_findings() -> None:
     def named(name: str, *results: Result) -> list[Result]:
         return [replace(r, subject=replace(TEST, name=name)) for r in results]

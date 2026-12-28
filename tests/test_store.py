@@ -511,7 +511,12 @@ def test_imported_reports_are_not_results(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("event", "branch", "expected"),
-    [("push", "main", True), ("pull_request", "main", False), ("push", "x", False)],
+    [
+        ("push", "main", True),
+        ("pull_request", "main", False),
+        ("pull_request_target", "main", False),
+        ("push", "x", False),
+    ],
 )
 def test_result_on_the_default_branch(
     tmp_path: Path, event: str, branch: str, expected: bool

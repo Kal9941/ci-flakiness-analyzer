@@ -21,8 +21,8 @@ Command-line tool that reads the test history of GitHub Actions, stores it in SQ
 
 | Type | Qty | Scope | Notes |
 |---|---|---|---|
-| unit | 248 | `tests/test_*.py` | 2 start a real process, 6 use Hypothesis, none uses the network |
-| **Total** | **248** | | <!-- R-COUNT --> |
+| unit | 253 | `tests/test_*.py` | 2 start a real process, 6 use Hypothesis, none uses the network |
+| **Total** | **253** | | <!-- R-COUNT --> |
 
 > Tests only, every type included. One row per type; with one row per file, add a `Subtotal <type>` row for each type. The Total row is the source of the count (`AGENTS.md` `[R-COUNT]`).
 
@@ -102,11 +102,11 @@ docs/      design and plans
 |---|---|---|---|---|
 | `tests/test_junit.py` | parser | 32 | XML → executions | — |
 | `tests/test_github.py` | client | 34 | paging, limits, retries, secrets | — |
-| `tests/test_store.py` | database | 42 | import, runs, identity, foreign files | — |
+| `tests/test_store.py` | database | 43 | import, runs, identity, foreign files | — |
 | `tests/test_cli.py` | command | 35 | printed report, import, collect, report, exit codes | — |
 | `tests/test_config.py` | configuration | 23 | values and mistakes | — |
 | `tests/test_collector.py` | collection | 23 | what is new, attempts, copies | — |
-| `tests/test_detector.py` | detection | 20 | evidence, rates, order | — |
+| `tests/test_detector.py` | detection | 24 | evidence, rates, order | — |
 | `tests/test_flaky_report.py` | text | 9 | findings to text | — |
 | `tests/test_archive.py` | zip | 11 | damaged and oversized archives | — |
 | `tests/test_formats.py` | samples | 9 | 8 test tools | — |
@@ -120,11 +120,11 @@ docs/      design and plans
 | 2 | `tests/test_cli.py` | 35 functions | import (9), report (6: text, ignored jobs, import, missing file, configuration, foreign file), escaped title, collect (7: text, configuration, token, rate limit, missing repository, foreign file), project in the title, full text, `--slowest`, exit codes 0, 1 and 2, legacy console in a real process |
 | 3 | `tests/test_analyzer.py` | 5 functions | ranking without skipped or untimed tests; order property (Hypothesis) |
 | 4 | `tests/test_loader.py` | 5 functions | Windows junctions, relative names, any case of `.xml`, unreadable file and folder |
-| 5 | `tests/test_store.py` | 33 functions, 42 cases | upgrade from versions 1 and 2, results of jobs (6) and tests, default branch (3), attempts and artifacts (7), killed import (real process), locked file, migrations (2), import twice, two runs, other source (3), interrupted import, not a database, newer version, order and repetition (Hypothesis) |
+| 5 | `tests/test_store.py` | 33 functions, 43 cases | upgrade from versions 1 and 2, results of jobs (6) and tests, default branch (4), attempts and artifacts (7), killed import (real process), locked file, migrations (2), import twice, two runs, other source (3), interrupted import, not a database, newer version, order and repetition (Hypothesis) |
 | 6 | `tests/test_formats.py` | 2 functions, 9 cases | first identity of each tool; no data of the machine in the excerpts |
 | 7 | `tests/test_archive.py` | 6 functions, 11 cases | order, file that is not JUnit, limits per file and in total, damaged archives (6), nothing written to the disk |
 | 8 | `tests/test_github.py` | 18 functions, 34 cases | recorded answers, pages, runs left out, rate limit (5), refusals (4), three tries (6), expired and oversized download, token only on the API host, errors without secrets (3), unexpected answers (4), token sources (3) |
 | 9 | `tests/test_collector.py` | 20 functions, 23 cases | second collection, copies (real case), attempt by time (Hypothesis), new attempt, re-run during the collection, interruption, expired, unusable, alias, patterns, name of the API, renamed repository (2), failed downloads (6), archive larger than it said |
 | 10 | `tests/test_config.py` | 4 functions, 23 cases | values with and without byte order mark, mistakes (19), no job to ignore, the file of this repository |
-| 11 | `tests/test_detector.py` | 13 functions, 20 cases | attempts (3), stated retries, same code (3), no evidence (6), rates (2), order, nothing; properties (3, Hypothesis): order and repetition, never failed, range of the rates |
+| 11 | `tests/test_detector.py` | 16 functions, 24 cases | attempts (3), skip in another file (2), order by the last failure, stated retries, same code (3), no evidence (6), rates (3), order, nothing; properties (3, Hypothesis): order and repetition, never failed, range of the rates |
 | 12 | `tests/test_flaky_report.py` | 9 functions | whole text, retries, long evidence, many runs, every attempt, repeated test, nothing found, no run, name with a line break |

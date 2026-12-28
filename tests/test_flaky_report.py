@@ -26,7 +26,7 @@ Flaky jobs (0 confirmed, 1 probable)
     failure rate: insufficient data (1 of 9)
     flip rate 18.2% (2 changes in 12 executions on the default branch)
 
-Failed, with no evidence of flakiness: 3 tests, 1 job"""
+Failed, and never seen passing on the same code: 3 tests, 1 job"""
 
 
 def finding(
@@ -105,6 +105,9 @@ def test_no_run() -> None:
 def test_a_name_cannot_imitate_a_line_of_the_report() -> None:
     lines = rendered(finding(Subject("me/app", "CI", "a\nFlaky jobs\x1b[2J")))
     assert "    a\\nFlaky jobs\\x1b[2J" in lines
+    lines = rendered(finding(Subject("me/app", "C\nI", "n", "j\x1b", project="fire\nfox")))
+    assert "  probable  me/app · C\\nI · j\\x1b" in lines
+    assert "    n [fire\\nfox]" in lines
 
 
 def test_every_attempt_is_named() -> None:
