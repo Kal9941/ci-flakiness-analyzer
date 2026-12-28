@@ -1,0 +1,59 @@
+[project]
+name = "ci-flakiness-analyzer"
+version = "0.1.0"
+description = "Reads test reports of CI runs to find flaky and slow tests"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+license = "MIT"
+authors = [{ name = "Klismam Monteiro" }]
+dependencies = [
+    "defusedxml>=0.7.1,<0.8",
+    "typer>=0.30,<1",
+]
+
+[project.scripts]
+flakiness = "flakiness.cli:app"
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6",
+    "mypy>=2.5",
+    "pre-commit>=4",
+    "pytest>=9",
+    "pytest-cov>=7",
+    "ruff>=0.17",
+    "types-defusedxml",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/flakiness"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+filterwarnings = ["error"]
+markers = ["wip: under development, never committed"]
+
+[tool.coverage.run]
+branch = true
+source = ["src"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["src", "."]
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]

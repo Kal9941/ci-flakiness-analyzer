@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites>
+  <testsuite name="account_deletion.test.sql" tests="5" failures="0" skipped="0">
+    <testcase classname="account_deletion.test.sql" name="delete_my_account() exists" />
+    <testcase classname="account_deletion.test.sql" name="delete_my_account() is security definer" />
+    <testcase classname="account_deletion.test.sql" name="anon (no session) cannot call delete_my_account" />
+    <testcase classname="account_deletion.test.sql" name="a signed-in user (guest or linked) can call delete_my_account" />
+    <testcase classname="account_deletion.test.sql" name="no user id in the session: JF001" />
+  </testsuite>
+</testsuites>

@@ -29,7 +29,7 @@ Operational discipline checklist, valid for **every** turn.
 | When | Check |
 |---|---|
 | First action of every session | `[R-START]`: run `init-project-context` before reading an issue, investigating or editing, even when the operator opens with a direct request |
-| Session start | read only the hot part (`[R-SKILL]` §6.1); measure the real state (`git status`, `git log --oneline -5`, `uv run pytest -q` once there is code) instead of trusting the docs alone |
+| Session start | read only the hot part (`[R-SKILL]` §6.1); measure the real state (`git status`, `git log --oneline -5`, `uv run pytest -q`) instead of trusting the docs alone |
 | Any mention of `update-context` or `pre-commit` | `[R-SKILL-MANUAL]`: they run only when the operator asks; never invoke or offer them on your own |
 | Any doubt, choice or confirmation that depends on the operator | `[R-ASK]`: ask through the agent's question tool, objective options with the recommended one first; never a loose question buried in the reply |
 | Reading an issue or PR | `[R-READ]`: the body **and every comment**, plus linked PRs; decisions often live in the comments |
@@ -114,7 +114,7 @@ Operational discipline checklist, valid for **every** turn.
 - Measurement and diagnostic techniques: **§1.2.1**, on demand.
 
 ### 1.3 Execution `[R-RUN]`
-- `uv run pytest <path>::<test>` for one test; the full suite as the final `[R-GATES]` run. No code yet: these commands start to work in v0.1.
+- `uv run pytest <path>::<test>` for one test; the full suite as the final `[R-GATES]` run.
 - Never edit the operator's configuration files (`.env`); pass flags on the command line.
 
 ### 1.4 Multi-session `[R-MULTI]`
@@ -177,7 +177,7 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 ### 6.1 `init-project-context`
 1. Single session, no tab label.
 2. Besides the hot part of the 3 files, read `PROJECT_CONTEXT.md` §10.0 (index, tagged `[HOT]`).
-3. In the report: measured state (`git log --oneline -5`, `uv run pytest -q` once there is code), P0/P1 only by the titles in the `ROADMAP.md` §2 table.
+3. In the report: measured state (`git log --oneline -5`, `uv run pytest -q`), P0/P1 only by the titles in the `ROADMAP.md` §2 table.
 - §6.2–§6.3 live in the cold part: only their skill reads them.
 
 ---
@@ -211,7 +211,7 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 ### 2.3 Failure signatures (Grep the log/error)
 | Symptom | Probable cause |
 |---|---|
-| (no signatures recorded yet) | |
+| `No module named 'click'` | Typer 0.30 no longer depends on Click: import `Result` and `CliRunner` from `typer.testing`. 2026-12-28 |
 
 
 <!-- DEV -->
@@ -229,7 +229,7 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 - JUnit `hostname` is the project in Playwright and the runner machine in pytest and Gradle: use it for identity only in Playwright. 2026-12-28.
 
 ## 5. Reports, runner and diagnostics `[R-ERR]`
-- (no artifacts yet; the CI of v0.1 defines them)
+- CI uploads `junit-<os>` (JUnit of this project, 90 days)
 
 ---
 
