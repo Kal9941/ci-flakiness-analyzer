@@ -35,7 +35,7 @@ Operational discipline checklist, valid for **every** turn.
 | Reading an issue or PR | `[R-READ]`: the body **and every comment**, plus linked PRs; decisions often live in the comments |
 | Start of an answer about an issue/task | `[R-ISSUE]`: state the identifier the operator gave in chat; no identifier → ask before acting |
 | Before coding | `[R-EVID]`: evidence first (log, error, real code), never guess; `[R-CRIT]`: assess the operator's suggestion before implementing |
-| Before changing architecture | `[R-PLAN]`: plan approved by the operator before implementing |
+| Before changing architecture | `[R-PLAN]`: plan approved by the operator before implementing; summarize every plan or design in the chat, in the operator's language, before asking (goal, tasks and their proof, what is left out) |
 | Before the first line of code of a project that has none | `[R-STACK]`: the operator chooses the language, the main framework and the test tool: ask once (`[R-ASK]`), unless they already said it, and record the answer in `PROJECT_CONTEXT.md` §2, ending with `(chosen by the operator)`. A project with code → read the stack from its files, do not ask |
 | Running or committing tests | `[R-ONLY]`: never commit an isolation or temporary skip mark; `[R-COUNT]`: canonical count = one per test case of every type (unit tests included), never per browser or device |
 | Reporting a test or gate run | `[R-RESULT]`: command + passed / failed / skipped / flaky / not run. Zero tests executed, or fewer than expected, is not a pass |
@@ -201,7 +201,8 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 - Blocking checks: `node .agents/lint-agents.js` green; no `@pytest.mark.wip` in `tests/`; `bash .agents/check-private.sh` prints `OK`; `[R-GATES]` green.
 
 ### 1.2.1 Measurement and diagnostic techniques `[R-DIAG]` (cold)
-- (no lessons recorded yet — 1 line per lesson: symptom → cause → rule, date, issue/PR)
+- A red test can be red for the wrong reason (a missing import hid the real one) → read the error of the red run; when it is not the missing feature, fix the test and see red again. 2026-12-28, PR #1.
+- An assumption about a library or the system → try it on the real thing: `os.walk` was assumed to skip Windows junctions and turned 5 tests into 320. 2026-12-28, PR #1.
 
 ### 1.7 Inspection tools `[R-TOOLS]`
 | Tool | Use |
@@ -218,6 +219,9 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 ### 3.7 Architecture and implementation lessons `[R-ARCH]`
 | Layer / topic | Rule | Why |
 |---|---|---|
+| Folder walk | leave out junctions with `os.path.isjunction`, and use `onerror` of `os.walk` | it enters junctions, which can loop, and ignores folders without permission in silence (2026-12-28, PR #1) |
+| Printed text | plain `typer.echo`, never Rich markup; streams with `errors="replace"` | markup removes `[body0]` from a test name, and a legacy Windows console stops at `✓` (2026-12-28, PR #1) |
+| Durations | only `1,234.5` loses its commas; any other comma is "no duration" | `0,123` became 123 seconds (2026-12-28, PR #1) |
 | SQLite | open the file read-write even to check it | a read-only connection cannot undo a killed import and calls a good database foreign (2026-12-28, review of v0.2) |
 | SQLite | turn `foreign_keys` on after the migrations, with `foreign_key_check` before the commit | a table that others refer to cannot be rebuilt with it on, and it does not change inside a transaction |
 <!-- /DEV -->
@@ -227,7 +231,9 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 - Squash merges change the SHA: group "same code" by `head_commit.tree_id`, not by commit (5 groups × 188 in 8 repositories). 2026-12-28.
 - Attempt 2 lists the jobs that did not run again with a new id, `run_attempt=2` and the old `started_at`: count a job by name + `started_at`. 2026-12-28, run 51143418549.
 - Artifacts of every attempt stay, with the same name and no attempt number: link them by `created_at`. 2026-12-28.
-- JUnit `hostname` is the project in Playwright and the runner machine in pytest and Gradle: use it for identity only in Playwright. 2026-12-28.
+- JUnit `hostname` is the project in Playwright and the runner machine in pytest and Gradle: use it for identity only in Playwright, whose root `<testsuites>` is the only one with an `id`. 2026-12-28.
+- Identity is stable: two consecutive real runs of Playwright, pytest and Cypress had the same tests, none missing or new. 2026-12-28, PR #2.
+- The real reports collected so far have no failure, and pgTAP ones have no time or duration: failure cases need synthetic fixtures. 2026-12-28.
 
 ## 5. Reports, runner and diagnostics `[R-ERR]`
 - CI uploads `junit-<os>` (JUnit of this project, 90 days)

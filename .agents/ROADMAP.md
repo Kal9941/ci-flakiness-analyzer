@@ -4,7 +4,7 @@
 
 ## 1. Status
 - **92 tests** — (count per file/group, numbers only; same source as `PROJECT_CONTEXT.md` §1) <!-- R-COUNT -->
-- **Resume here:** v0.2 delivered; next is P1-02 (v0.3): write its plan from design §8 and summarize it in the chat before asking for approval.
+- **Resume here:** v0.2.0 released (2026-12-28); next is P1-02 (v0.3): write its plan from design §8 and the notes of §5. Best before 2027-03-21, when the first JUnit reports expire.
 - Active exceptions (disabled, pending validation, intentionally red): none.
 
 ---
@@ -52,6 +52,9 @@
 - Scope and "done when": design §8.
 - The key of a report must include run and attempt, not only the content: a pgTAP report has no time and is the same file at every clean run (review of v0.2).
 - Several files of one artifact and attempt are one set, not several runs. Take the repository name as the API writes it.
+- The oldest JUnit artifacts expire on 2027-03-21 (`pytest-wallet-api-suite`) and 2027-03-24 (the other 7 repositories); job results do not depend on them.
+- The database changes by a new migration: the `UNIQUE` of `reports` has to be rebuilt (`AGENTS.md` §3.7, SQLite).
+- Check first whether the default token of one repository can download artifacts of another public one (design §11).
 #### P1-03 v0.4 Detection
 - Scope and "done when": design §8.
 - An occurrence above 1 is weaker evidence: the number shifts when repeated tests are reordered or filtered.
@@ -75,3 +78,4 @@
 - 3,000 nested suites end in a `RecursionError` traceback: report the file as invalid.
 - A report with no test, next to a good one, is counted as read with no note.
 - CI: newer major versions of the actions (Node 20 is deprecated); `uv sync --locked` instead of `--frozen`.
+- `time="-0"` is printed as `-0.00s`.
