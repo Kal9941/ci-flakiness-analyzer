@@ -236,6 +236,7 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 - Runs with the event `dynamic` are Pages and Dependabot, not the CI of the repository. 2026-12-28, v0.3.
 - JUnit `hostname` is the project in Playwright and the runner machine in pytest and Gradle: use it for identity only in Playwright, whose root `<testsuites>` is the only one with an `id`. 2026-12-28.
 - Identity is stable: two consecutive real runs of Playwright, pytest and Cypress had the same tests, none missing or new. 2026-12-28, PR #2.
+- In-run retries: Playwright writes `flakyFailure`/`flakyError` only with `includeRetries` (on in `playwright-e2e-suite` since 2026-12-24), Surefire always when it reruns, `mocha-junit-reporter` (Cypress) never. `rerunFailure` means that it failed every time. 2026-12-28, v0.4.
 - Real failures are rare (4 in 69,022 results), and pgTAP ones have no time or duration: failure cases need synthetic fixtures. 2026-12-28.
 
 ## 5. Reports, runner and diagnostics `[R-ERR]`
