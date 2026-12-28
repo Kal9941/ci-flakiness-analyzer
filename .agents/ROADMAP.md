@@ -4,7 +4,7 @@
 
 ## 1. Status
 - **253 tests**, all unit <!-- R-COUNT -->
-- **Resume here:** v0.4.0 ready (2026-12-28); next is P1-04 (v0.5): write its plan from design §8 and the notes of §5.
+- **Resume here:** v0.4.0 released (2026-12-28); next is P1-04 (v0.5): write its plan from design §8 and the notes of §5.
 - Active exceptions (disabled, pending validation, intentionally red): none.
 
 ---
