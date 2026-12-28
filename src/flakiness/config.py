@@ -51,12 +51,15 @@ def _targets(config: dict[str, Any]) -> tuple[Target, ...]:
 def _target(name: str, item: dict[str, Any]) -> Target:
     artifacts = item.pop("artifacts", ["junit*"])
     aliases = item.pop("aliases", {})
+    ignore_jobs = item.pop("ignore_jobs", [])
     _no_more_keys(item)
     if not isinstance(artifacts, list) or not artifacts or not all(map(_is_name, artifacts)):
         raise ConfigError("artifacts has to be a list of names")
     if not isinstance(aliases, dict) or not all(map(_is_name, aliases.values())):
         raise ConfigError("aliases has to be a table of names")
-    return Target(name, tuple(artifacts), aliases)
+    if not isinstance(ignore_jobs, list) or not all(map(_is_name, ignore_jobs)):
+        raise ConfigError("ignore_jobs has to be a list of names")
+    return Target(name, tuple(artifacts), aliases, tuple(ignore_jobs))
 
 
 def _is_name(value: object) -> bool:
