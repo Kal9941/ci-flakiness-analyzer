@@ -45,8 +45,9 @@ def _slowest(summary: Summary) -> Iterable[str]:
 
 
 def _title(execution: Execution) -> str:
-    parts = (execution.suite, execution.class_name, execution.name)
-    return " > ".join(part for part in parts if part)
+    # Playwright writes the file path as both the suite and the class.
+    parts = dict.fromkeys((execution.suite, execution.class_name))
+    return " > ".join(part for part in (*parts, execution.name) if part)
 
 
 def _count(number: int, noun: str) -> str:

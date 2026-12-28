@@ -21,8 +21,8 @@ Command-line tool that reads the test history of GitHub Actions, stores it in SQ
 
 | Type | Qty | Scope | Notes |
 |---|---|---|---|
-| (fill in from the repository) | | | |
-| **Total** | **0** | | <!-- R-COUNT --> |
+| unit | 34 | `tests/test_*.py` | 2 of them start a real process or use Hypothesis |
+| **Total** | **34** | | <!-- R-COUNT --> |
 
 > Tests only, every type included. One row per type; with one row per file, add a `Subtotal <type>` row for each type. The Total row is the source of the count (`AGENTS.md` `[R-COUNT]`).
 
@@ -32,7 +32,8 @@ Current state of exceptions (disabled, pending validation): see `ROADMAP.md` §1
 
 ## 2. Technology Stack
 - Python 3.13 · uv · Typer (CLI) · pytest (chosen by the operator)
-- Planned by release: httpx, SQLite, Jinja2, defusedxml; Hypothesis, respx, ruff, mypy; Playwright and axe-core for the dashboard. Each one enters only in the release that needs it (design §10).
+- In use since v0.1: defusedxml; Hypothesis, ruff, mypy, pytest-cov.
+- Planned by release: httpx, SQLite, Jinja2; respx; Playwright and axe-core for the dashboard. Each one enters only in the release that needs it (design §10).
 
 > `[R-STACK]`: read it from the code. No code yet → ask the operator for the language, the main framework and the test tool; never choose for them.
 
@@ -41,6 +42,9 @@ Current state of exceptions (disabled, pending validation): see `ROADMAP.md` §1
 ## 3. Directory Structure
 ```text
 .agents/   project memory (ACF)
+src/flakiness/   parsers/junit.py · models.py · loader.py · analyzer.py · report/terminal.py · cli.py
+tests/     test_*.py · fixtures/real (excerpts of real runs) · fixtures/synthetic
+.github/   CI
 .claude/   hooks of the guards
 docs/      design and plans
 ```
@@ -53,7 +57,7 @@ docs/      design and plans
 ---
 
 ## 5. Architecture
-- Planned: collector and parser → SQLite → analyzer → report (design §6). No code yet.
+- Today: folder → `loader` → `parsers.junit` → `analyzer.summarize` → `report.terminal` → `cli`. Planned: collector and SQLite (design §6).
 
 ---
 
@@ -83,9 +87,15 @@ docs/      design and plans
 ### 10.0 Index `[HOT]`
 | File · group | Identifiers | Qty | Area | Routes · PR |
 |---|---|---|---|---|
-| (fill in) | | | | |
+| `tests/test_junit.py` | parser | 15 | XML → executions | — |
+| `tests/test_cli.py` | command | 11 | printed report, exit codes | — |
+| `tests/test_analyzer.py` | summary | 5 | totals, ranking, order | — |
+| `tests/test_loader.py` | folder | 3 | subfolders, skipped files | — |
 
-### 10.1 (no test file yet)
+### 10.1 What each file validates
 | # | Location | Name | What it does/validates |
 |---|---|---|---|
-| (fill in) | | | |
+| 1 | `tests/test_junit.py` | 8 functions, 15 cases | statuses, unusable times (5), namespace, message limit, nested suites, invalid files (4), 2 real excerpts |
+| 2 | `tests/test_cli.py` | 11 functions | full text, `--slowest`, exit codes 0, 1 and 2, legacy console in a real process |
+| 3 | `tests/test_analyzer.py` | 5 functions | ranking without skipped or untimed tests; order property (Hypothesis) |
+| 4 | `tests/test_loader.py` | 3 functions | relative names, any case of `.xml`, unreadable file |

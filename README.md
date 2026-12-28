@@ -1,15 +1,27 @@
 # 🔬 CI Flakiness Analyzer — Finding Unstable Tests in GitHub Actions History
 
+[![CI](https://img.shields.io/github/actions/workflow/status/Kal9941/ci-flakiness-analyzer/ci.yml?branch=main&label=CI&logo=github&style=for-the-badge)](https://github.com/Kal9941/ci-flakiness-analyzer/actions/workflows/ci.yml)
+![Typer](https://img.shields.io/badge/Typer-0.30-009688?style=for-the-badge)
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![AI Governance](https://img.shields.io/badge/AI%20Governance-ACF-blueviolet?style=for-the-badge)](#-ai-agent-governance-agents)
 
-> A command-line tool that reads the test history of GitHub Actions, stores it in SQLite and shows which tests are flaky, which got slower and how failures evolve, with a visual dashboard for QA.
+> **34 tests** · command line · reads JUnit reports and shows totals, failures and the slowest tests; the goal is to find flaky tests in the history of GitHub Actions, with a visual dashboard for QA. <!-- R-COUNT -->
 
-**Status:** design approved on 2026-12-28, no code yet. What follows is the proposal; each release replaces a part of it with measured results.
+**Status: v0.1.** It reads the reports of a local folder. It does **not** detect flaky tests yet: that needs history (v0.2 and v0.3) and arrives in v0.4. What is planned is marked as planned.
 
 ---
 
 ## ⚡ Executive Summary
+
+| Capability | Implementation | Result |
+| :--- | :--- | :--- |
+| **Reads real reports** | one parser for nested suites, cases outside a suite and missing fields | 10 reports from 8 of my repositories (pytest, Playwright, Cypress, Cucumber, Surefire, Gradle, node:test, pgTAP): 2,924 results, the same number as in the files (2026-12-28) |
+| **Never invents a duration** | a missing or invalid time is "no duration", not zero | 615 of 657 pgTAP and node:test results have no time; they are counted and left out of the ranking |
+| **Says what it did not read** | a broken file, or an XML that is not JUnit, is listed with the reason | a folder with nothing readable, or with no test, ends with an error and never looks like a success |
+| **Order does not matter** | property-based test with Hypothesis over shuffled results | it found a tie between an empty and a missing failure message before the first release |
+| **Refuses unsafe XML** | defusedxml, with entities rejected | covered by a test |
+
+### Why this exists
 
 A test that fails and then passes with no code change costs time twice: someone investigates it, and later nobody believes a red build. CI already holds the evidence, but spread over runs, attempts and report files that expire.
 
@@ -22,7 +34,7 @@ The design starts from a measurement of 8 of my public repositories (last 100 ru
 | A new attempt also lists the jobs that did not run again | each job is counted once, or a copy becomes a false execution |
 | 345 Playwright results have only 138 distinct class and test names | the browser, the project and the report are part of the identity of a test |
 
-What each term will mean:
+What each term will mean (planned for v0.4):
 
 | Term | Definition |
 | :--- | :--- |
@@ -35,7 +47,21 @@ The tool only **suggests** tests for quarantine. It never changes a test or a CI
 
 ---
 
+## 🔍 Code Tour
+
+| File | What to look at |
+| :--- | :--- |
+| [`parsers/junit.py`](src/flakiness/parsers/junit.py) | XML to results: statuses, durations and what is refused |
+| [`loader.py`](src/flakiness/loader.py) | a folder to results, plus the files that were skipped and why |
+| [`analyzer.py`](src/flakiness/analyzer.py) | results to numbers, as pure functions |
+| [`cli.py`](src/flakiness/cli.py) | arguments and exit codes, no rules |
+| [`test_analyzer.py`](tests/test_analyzer.py) | the property that the input order never changes the summary |
+
+---
+
 ## 🏗️ Architecture
+
+The local path (folder, parser, analyzer, terminal) works today. The collector, SQLite and the HTML dashboard are planned.
 
 ```mermaid
 graph LR
@@ -53,6 +79,65 @@ Planned tools: Python 3.13, uv, Typer, httpx, SQLite and Jinja2; tested with pyt
 
 ---
 
+## 🧪 Test Distribution
+
+| File | Tests | Covers |
+| :--- | ---: | :--- |
+| `tests/test_junit.py` | 15 | statuses, durations, nested suites, invalid files |
+| `tests/test_cli.py` | 11 | the printed report, exit codes, special characters |
+| `tests/test_analyzer.py` | 5 | totals, ranking, order of the input |
+| `tests/test_loader.py` | 3 | subfolders, skipped and unreadable files |
+| **Total** | **34** | <!-- R-COUNT --> |
+
+Reports in `tests/fixtures/real/` are excerpts of real runs. Those in `tests/fixtures/synthetic/` are made up, because the real reports collected so far have no failure.
+
+---
+
+## ⚙️ Getting Started
+
+You need [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone https://github.com/Kal9941/ci-flakiness-analyzer
+cd ci-flakiness-analyzer
+uv sync
+uv run flakiness analyze tests/fixtures/synthetic
+```
+
+```text
+5 tests in 1 file: 2 passed, 2 failed, 1 skipped
+
+Failed (2)
+  checkout > cart > breaks
+    boom
+  checkout > cart > fails
+    expected 2
+
+Slowest (4)
+  1234.50s  checkout > cart > long
+     1.50s  checkout > cart > fails
+     0.50s  checkout > cart > passes
+     0.10s  checkout > cart > breaks
+```
+
+`--slowest N` changes the size of the list. Exit codes: `0` done, `1` nothing could be analyzed, `2` invalid usage. Failed tests in a report do not change the exit code.
+
+Run the tests with `uv run pytest`.
+
+### Limitations
+
+- One folder is one snapshot: there is no history, so no flakiness.
+- The same test on two browsers appears twice with the same name. Telling them apart is part of v0.2.
+- Retries hidden inside a run (Surefire `flakyFailure`) are not shown yet.
+
+---
+
+## 🔄 CI/CD
+
+[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and on `main`, on Linux and Windows: ruff, mypy `--strict`, pytest with at least 90% branch coverage, and the docs lint. On pull requests it also checks the commit messages and lists existing tests that were changed. The JUnit report is kept for 90 days, so that the tool can read its own history.
+
+---
+
 ## 🤖 AI Agent Governance (`.agents/`)
 
 AI coding agents work on this repository under the [Agents Context Framework](https://github.com/Kal9941/agents-context-framework) (DEV profile, test-first): rules, system facts, backlog and history live in four files, each split into a hot part read at every session start and a cold part opened on demand.
@@ -64,7 +149,7 @@ AI coding agents work on this repository under the [Agents Context Framework](ht
 | [`ROADMAP.md`](.agents/ROADMAP.md) | releases and backlog |
 | [`LOGS.md`](.agents/LOGS.md) | what was validated and delivered |
 
-Session skills in `.agents/skills/`: `init-project-context`, `update-context`, `pre-commit`. `node .agents/lint-agents.js` checks the structure.
+Session skills in `.agents/skills/`: `init-project-context`, `update-context`, `pre-commit`. `node .agents/lint-agents.js` checks the structure in CI.
 
 ---
 
@@ -72,7 +157,7 @@ Session skills in `.agents/skills/`: `init-project-context`, `update-context`, `
 
 | Level | Release | Theme |
 | :--- | :--- | :--- |
-| Basic | **v0.1** | Minimum: read a folder of JUnit files, show totals, failures and the slowest tests; CI |
+| Basic | **v0.1** ✅ | Minimum: read a folder of JUnit files, show totals, failures and the slowest tests; CI |
 | Basic | **v0.2** | Memory: SQLite, repeated imports with no duplicates, reports of 8 test tools |
 | Intermediate | **v0.3** | Collector: runs, attempts, jobs and reports from the GitHub API |
 | Intermediate | **v0.4** | Detection: confirmed and probable flaky tests and jobs, flip and failure rates |

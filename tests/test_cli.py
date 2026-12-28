@@ -98,3 +98,12 @@ def test_special_names_survive_a_legacy_console(tmp_path: Path) -> None:
     )
     assert got.returncode == 0, got.stderr
     assert b"login ? test_x[body0]" in got.stdout
+
+
+def test_suite_equal_to_the_class_is_shown_once(tmp_path: Path) -> None:
+    (tmp_path / "report.xml").write_text(
+        '<testsuite name="a.spec.ts"><testcase classname="a.spec.ts" name="b" time="1"/>'
+        "</testsuite>",
+        encoding="utf-8",
+    )
+    assert "  1.00s  a.spec.ts > b\n" in run("analyze", tmp_path).stdout

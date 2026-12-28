@@ -11,6 +11,8 @@
 ## 2. Executive Delivery Log (most recent first)
 > A delivered backlog item becomes ≤ 3 lines here: `- <YYYY-MM-DD> · <ID> <title> · PR/commit · result`, plus at most 2 indented lines of coverage — `AGENTS.md` `[R-SYNC]`. The lint fails while the ID is still in the `ROADMAP.md` backlog table.
 
+- 2026-12-28 · P0-01 v0.1 Minimum · `feat/v0.1-minimum` · `flakiness analyze`: 34 tests; 10 real reports of 8 repositories read with the same totals as the files (2,924 results).
+
 ## 3. Historical notes
 > Free form: project creation, migrations, history from before this log (no date required).
 - Project created with ACF v2.12.0, DEV profile, before any code.
