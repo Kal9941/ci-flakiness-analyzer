@@ -2,10 +2,13 @@
 
 import re
 import tomllib
+from collections.abc import Iterable
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
 from flakiness.collector import Target
+from flakiness.models import Result, Subject
 
 # Also the last part of an address: ".." would leave it.
 NAME = re.compile(r"[\w-]+/(?!\.{1,2}$)[\w.-]+", re.ASCII)
@@ -26,6 +29,22 @@ def read_config(path: Path) -> tuple[Target, ...]:
         raise ConfigError(f"{path.name}: not valid TOML: {error}") from error
     except OSError as error:
         raise ConfigError(f"{path.name}: cannot be read: {error.strerror or error}") from error
+
+
+def without_ignored(
+    results: Iterable[Result], targets: Iterable[Target]
+) -> tuple[list[Result], int]:
+    """The results of the jobs to compare, and how many jobs were left out."""
+    patterns = {target.name.lower(): target.ignore_jobs for target in targets}
+    kept: list[Result] = []
+    ignored: set[Subject] = set()
+    for result in results:
+        job = result.subject
+        if any(fnmatchcase(job.name, p) for p in patterns.get(job.repository.lower(), ())):
+            ignored.add(job)
+        else:
+            kept.append(result)
+    return kept, len(ignored)
 
 
 def _targets(config: dict[str, Any]) -> tuple[Target, ...]:
