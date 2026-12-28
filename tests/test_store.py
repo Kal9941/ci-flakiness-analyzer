@@ -320,7 +320,7 @@ def source(attempt: int) -> Source:
 
 def with_run(path: Path) -> Store:
     store = Store(path)
-    store.add_repository(Repository("owner/repo", "main"))
+    store.add_repository(Repository(1, "owner/repo", "main"))
     store.add_run(RUN, [FIRST, SECOND], [JOB, JOB_AGAIN])
     return store
 
@@ -380,7 +380,7 @@ def test_same_content_under_two_artifacts_of_an_attempt_is_stored_once(tmp_path:
 
 def test_new_attempt_keeps_the_stored_ones(tmp_path: Path) -> None:
     with Store(tmp_path / "a.db") as store:
-        store.add_repository(Repository("owner/repo", "main"))
+        store.add_repository(Repository(1, "owner/repo", "main"))
         assert store.add_run(replace(RUN, last_attempt=FIRST), [FIRST], [JOB]) == 1
         assert store.add_run(RUN, [FIRST, SECOND], [JOB, JOB_AGAIN]) == 1
         assert store.known_attempts("owner/repo") == {7: (FIRST, SECOND)}
@@ -391,7 +391,7 @@ def test_new_attempt_keeps_the_stored_ones(tmp_path: Path) -> None:
 
 def test_known_attempts_and_artifacts_are_per_repository(tmp_path: Path) -> None:
     with with_run(tmp_path / "a.db") as store:
-        store.add_repository(Repository("owner/other", "master"))
+        store.add_repository(Repository(2, "owner/other", "master"))
         store.add_run(replace(RUN, id=8, repository="owner/other"), [FIRST], [])
         store.add_artifact(
             replace(artifact(3), run_id=8),
@@ -408,9 +408,11 @@ def test_known_attempts_and_artifacts_are_per_repository(tmp_path: Path) -> None
 
 def test_repository_keeps_the_newest_default_branch(tmp_path: Path) -> None:
     with Store(tmp_path / "a.db") as store:
-        store.add_repository(Repository("owner/repo", "master"))
-        store.add_repository(Repository("owner/repo", "main"))
-    assert rows(tmp_path / "a.db", "SELECT * FROM repositories") == [("owner/repo", "main")]
+        store.add_repository(Repository(1, "owner/repo", "master"))
+        store.add_repository(Repository(1, "owner/repo", "main"))
+    assert rows(tmp_path / "a.db", "SELECT id, name, default_branch FROM repositories") == [
+        (1, "owner/repo", "main")
+    ]
 
 
 def test_expired_artifact_has_no_report(tmp_path: Path) -> None:

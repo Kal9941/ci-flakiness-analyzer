@@ -253,7 +253,7 @@ def run_collect(
 
 
 def test_collect_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, one: FakeRepository) -> None:
-    got = run_collect(tmp_path, monkeypatch, FakeGitHub(one, FakeRepository("owner/two")))
+    got = run_collect(tmp_path, monkeypatch, FakeGitHub(one, FakeRepository("owner/two", 2)))
     assert got.stdout == COLLECTED.format(db=tmp_path / "a.db")
     assert (got.exit_code, got.stderr) == (0, "")
 
@@ -283,7 +283,7 @@ def test_collect_rate_limit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, one: FakeRepository
 ) -> None:
     one.zips[12] = 429
-    fake = FakeGitHub(one, FakeRepository("owner/two"))
+    fake = FakeGitHub(one, FakeRepository("owner/two", 2))
     got = run_collect(tmp_path, monkeypatch, fake)
     assert got.exit_code == 1
     assert got.stdout == (
@@ -316,3 +316,16 @@ def test_collect_into_another_file(
     assert "is not a flakiness database" in got.stderr
     assert (tmp_path / "a.db").read_bytes() == before
     assert fake.requests == []
+
+
+def test_collect_with_a_download_that_fails_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, one: FakeRepository
+) -> None:
+    one.zips[12] = 404
+    got = run_collect(tmp_path, monkeypatch, FakeGitHub(one, FakeRepository("owner/two", 2)))
+    assert got.exit_code == 1
+    assert (
+        "  not collected: junit-bad of run 1: /repos/owner/one/actions/artifacts/12/zip:"
+        " not found, or not visible to this token\n"
+    ) in got.stdout
+    assert "owner/two: nothing new" in got.stdout

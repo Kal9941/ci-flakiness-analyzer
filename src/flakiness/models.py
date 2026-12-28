@@ -36,6 +36,8 @@ class Report:
 
 @dataclass(frozen=True, slots=True)
 class Repository:
+    # It stays when the repository is renamed or moved to another owner.
+    id: int
     name: str
     default_branch: str
 

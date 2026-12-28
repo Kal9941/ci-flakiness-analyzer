@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![AI Governance](https://img.shields.io/badge/AI%20Governance-ACF-blueviolet?style=for-the-badge)](#-ai-agent-governance-agents)
 
-> **182 tests** · command line · collects runs, jobs and JUnit reports from GitHub Actions, keeps the history in SQLite and shows failures and slow tests; the goal is to find flaky tests in the history of GitHub Actions, with a visual dashboard for QA. <!-- R-COUNT -->
+> **194 tests** · command line · collects runs, jobs and JUnit reports from GitHub Actions, keeps the history in SQLite and shows failures and slow tests; the goal is to find flaky tests in the history of GitHub Actions, with a visual dashboard for QA. <!-- R-COUNT -->
 
 **Status: v0.3.** It collects the history of GitHub Actions, or the reports of a local folder, into a database. It does **not** detect flaky tests yet: comparing the history comes in v0.4. What is planned is marked as planned.
 
@@ -16,7 +16,7 @@
 | Capability | Implementation | Result |
 | :--- | :--- | :--- |
 | **Reads real reports** | one parser for nested suites, cases outside a suite and missing fields | 10 reports from 8 of my repositories (pytest, Playwright, Cypress, Cucumber, Surefire, Gradle, node:test, pgTAP): 2,924 results, the same number as in the files (2026-12-28) |
-| **Collects only what is new** | each run, attempt, job and artifact is stored once, on its own; an interrupted collection continues from there | 10 repositories: 625 runs, 541 artifacts, 69,022 results. The second collection made 23 requests, downloaded nothing and found the one run that ended in between (2026-12-28) |
+| **Collects only what is new** | each run, attempt, job and artifact is stored once, on its own; an interrupted collection continues from there | 10 repositories: 625 runs, 541 artifacts, 69,022 results. The second collection downloaded no artifact and found the one run that ended in between. Reading the lists of the 10 repositories takes 44 requests (2026-12-28) |
 | **Puts each report in its attempt** | by the time the artifact was created; copied jobs are dropped by name and start time | 541 of 541 artifacts inside the time of their attempt; the test that failed and then passed in one real Cypress run is stored with both results |
 | **Knows the same test in the next run** | identity by repository, workflow, artifact, suite, browser, class, name and position | two consecutive real runs of Playwright, pytest and Cypress: 1,018 results, 509 tests, and the second run added no new test (2026-12-28) |
 | **Importing twice changes nothing** | each report is known by the hash of its content; one import is one transaction | the same 6 folders imported again: 0 new reports. An import that is interrupted, or whose process is killed, leaves nothing behind |
@@ -92,16 +92,16 @@ Tools: Python 3.13, uv, Typer, httpx and SQLite; tested with pytest and Hypothes
 | File | Tests | Covers |
 | :--- | ---: | :--- |
 | `tests/test_junit.py` | 31 | statuses, durations, times, identity, broken suites, invalid files |
-| `tests/test_github.py` | 33 | real answers of the API, paging, rate limit, retries, expired files, what an error may show |
+| `tests/test_github.py` | 34 | real answers of the API, paging, rate limit, retries, expired files, what an error may show |
 | `tests/test_store.py` | 29 | repeated imports, attempts, killed and interrupted writes, files of other programs, migrations |
-| `tests/test_cli.py` | 27 | the printed report, the import, the collection, exit codes, special characters |
+| `tests/test_cli.py` | 28 | the printed report, the import, the collection, exit codes, special characters |
 | `tests/test_config.py` | 19 | values, defaults and mistakes in the configuration file |
-| `tests/test_collector.py` | 14 | second collection, copied jobs, attempts, interruptions, unusable artifacts |
-| `tests/test_archive.py` | 10 | damaged, encrypted and oversized archives |
+| `tests/test_collector.py` | 23 | second collection, copied jobs, attempts, interruptions, unusable artifacts, renamed repositories |
+| `tests/test_archive.py` | 11 | damaged, encrypted and oversized archives |
 | `tests/test_formats.py` | 9 | one excerpt of a real report per test tool |
 | `tests/test_analyzer.py` | 5 | totals, ranking, order of the input |
 | `tests/test_loader.py` | 5 | subfolders, skipped files, unreadable files and folders |
-| **Total** | **182** | <!-- R-COUNT --> |
+| **Total** | **194** | <!-- R-COUNT --> |
 
 Reports in `tests/fixtures/real/` are excerpts of real runs. Those in `tests/fixtures/synthetic/` are made up, because the excerpts were taken from runs with no failure. No test uses the network: the answers of the API in `tests/fixtures/github/` are recorded, cut to the fields in use.
 
@@ -175,7 +175,7 @@ Database flakiness.db: 4661 tests, 69022 executions
 
 It took 28 minutes, nearly all of it waiting for GitHub, one request at a time. The next one took 29 seconds.
 
-The token comes from `GITHUB_TOKEN` or, without it, from `gh auth token`. Reading is enough: the tool only makes GET requests, and never stores or prints the token. When the rate limit of GitHub is reached, it says when to run it again and continues from there.
+The token comes from `GITHUB_TOKEN` or, without it, from `gh auth token`. Reading is enough: the tool only makes GET requests, and never stores or prints the token. When the rate limit of GitHub is reached, it says when to run it again and continues from there. A download that fails is listed, does not stop the others, and is tried again next time. A repository that is renamed keeps its history.
 
 ### Exit codes
 

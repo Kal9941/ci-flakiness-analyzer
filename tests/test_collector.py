@@ -8,7 +8,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from flakiness.collector import ARCHIVE_LIMIT, Progress, Target, attempt_of, collect, own_jobs
-from flakiness.github import RateLimitError
+from flakiness.github import GitHubError, RateLimitError
 from flakiness.models import Attempt, Job
 from flakiness.store import Store
 from tests.fake_github import START, FakeGitHub, FakeRepository
@@ -18,6 +18,11 @@ from tests.test_github import recorded
 TARGET = Target("owner/repo")
 PASSED = zipped({"r.xml": '<testsuite><testcase name="n" time="1"/></testsuite>'})
 FAILED = zipped({"r.xml": '<testsuite><testcase name="n"><failure/></testcase></testsuite>'})
+
+
+@pytest.fixture(autouse=True)
+def no_pause(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("flakiness.github.RETRY_PAUSES", (0.0, 0.0))
 
 
 def run_collect(database: Path, fake: FakeGitHub, target: Target = TARGET) -> Progress:
@@ -233,3 +238,75 @@ def test_time_inside_an_attempt_finds_it(
     second = timedelta(seconds=1)
     assert attempt_of(attempts[0].started_at - second, attempts) is None
     assert attempt_of(attempts[-1].updated_at + second, attempts) is None
+
+
+def test_renamed_repository_keeps_its_history(tmp_path: Path, repository: FakeRepository) -> None:
+    run_collect(tmp_path / "a.db", FakeGitHub(repository))
+    repository.name = "new-owner/app"
+    repository.add_run(2, 60)
+    repository.add_artifact(21, 2, 65, PASSED)
+    fake = FakeGitHub(repository)
+    fake.renamed["owner/repo"] = "new-owner/app"
+    got = run_collect(tmp_path / "a.db", fake)
+    assert got == Progress(runs=1, reports=1, executions=1)
+    assert fake.downloads == [21]
+    counts = "SELECT (SELECT count(*) FROM tests), (SELECT count(*) FROM executions)"
+    assert rows(tmp_path / "a.db", counts) == [(1, 3)]
+    for table in ("runs", "reports", "tests"):
+        names = rows(tmp_path / "a.db", f"SELECT DISTINCT repository FROM {table}")  # noqa: S608
+        assert names == [("new-owner/app",)]
+
+
+def test_new_repository_with_the_old_name(tmp_path: Path, repository: FakeRepository) -> None:
+    run_collect(tmp_path / "a.db", FakeGitHub(repository))
+    other = FakeRepository(id=2)
+    other.add_run(9, 0)
+    assert run_collect(tmp_path / "a.db", FakeGitHub(other)) == Progress(runs=1)
+
+
+def with_bad_downloads(*answers: bytes | int) -> FakeRepository:
+    """Artifacts with these answers, and a good one at the end."""
+    repository = FakeRepository()
+    repository.add_run(1, 0)
+    for number, content in enumerate((*answers, PASSED), 11):
+        repository.add_artifact(number, 1, 5, content)
+    return repository
+
+
+@pytest.mark.parametrize("status", [403, 404, 500])
+def test_download_that_fails_does_not_stop_the_others(tmp_path: Path, status: int) -> None:
+    repository = with_bad_downloads(status)
+    got = run_collect(tmp_path / "a.db", FakeGitHub(repository))
+    assert (got.reports, len(got.failed)) == (1, 1)
+    assert got.failed[0].startswith("junit of run 1: ")
+    # It is not recorded: the next collection tries again.
+    repository.zips[11] = FAILED
+    got = run_collect(tmp_path / "a.db", FakeGitHub(repository))
+    assert got == Progress(reports=1, executions=1)
+
+
+def test_many_refused_downloads_do_not_hide_a_good_one(tmp_path: Path) -> None:
+    got = run_collect(tmp_path / "a.db", FakeGitHub(with_bad_downloads(404, 404, 404, 404)))
+    assert (got.reports, len(got.failed)) == (1, 4)
+
+
+@pytest.mark.parametrize(("status", "tried"), [(500, 3), (401, 1)])
+def test_downloads_stop_when_github_does_not_answer(
+    tmp_path: Path, status: int, tried: int
+) -> None:
+    fake = FakeGitHub(with_bad_downloads(*[status] * 6))
+    with pytest.raises(GitHubError):
+        run_collect(tmp_path / "a.db", fake)
+    assert len(set(fake.downloads)) == tried
+
+
+def test_archive_larger_than_it_said_is_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("flakiness.collector.ARCHIVE_LIMIT", 1024 * 1024)
+    repository = with_bad_downloads(b"x" * (1024 * 1024 + 1))
+    got = run_collect(tmp_path / "a.db", FakeGitHub(repository))
+    assert (got.reports, got.unusable) == (1, ["junit of run 1: larger than 1 MB"])
+    fake = FakeGitHub(repository)
+    assert run_collect(tmp_path / "a.db", fake) == Progress()
+    assert fake.downloads == []

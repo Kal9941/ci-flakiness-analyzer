@@ -1,6 +1,7 @@
 """Zip in memory to reports. Nothing is written to the disk."""
 
 import io
+import lzma
 import zipfile
 import zlib
 
@@ -39,6 +40,6 @@ def read_archive(content: bytes) -> LoadResult:
     except zipfile.BadZipFile as error:
         raise ArchiveError(f"not a valid zip file: {error}") from error
     # RuntimeError: encrypted. NotImplementedError: unknown compression, a kind of RuntimeError.
-    except (RuntimeError, zlib.error, EOFError, OSError, ValueError) as error:
+    except (RuntimeError, zlib.error, lzma.LZMAError, EOFError, OSError, ValueError) as error:
         raise ArchiveError(f"cannot be read: {error}") from error
     return LoadResult(tuple(reports), tuple(skipped))

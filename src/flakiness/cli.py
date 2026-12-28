@@ -136,6 +136,7 @@ def collect_runs(
                     typer.echo(str(error), err=True)
                 else:
                     typer.echo("\n".join(_progress_lines(target.name, progress)))
+                    failed = failed or bool(progress.failed)
             tests, executions = store.count_tests(), store.count_executions()
     except (GitHubError, StoreError) as error:
         _fail(str(error))
@@ -151,6 +152,7 @@ def _progress_lines(name: str, got: Progress) -> list[str]:
     )
     lines = [f"{name}: {', '.join(parts) if got.runs or got.reports else 'nothing new'}"]
     lines += [f"  {problem}" for problem in got.unusable]
+    lines += [f"  not collected: {problem}" for problem in got.failed]
     if got.expired:
         lines.append(f"  {count(got.expired, 'artifact')} expired")
     if got.waiting:

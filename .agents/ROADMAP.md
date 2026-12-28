@@ -3,7 +3,7 @@
 > **Updated:** 2026-12-28 · **How to read:** hot up to `<!-- end-hot -->` — §1 numbers, §2 backlog table (title + 1 line), §3 pointer, §4 multi-session. Cold: §5 body of each item (open with `Grep "#### P1-01"`). Validation and delivery history: `LOGS.md`.
 
 ## 1. Status
-- **182 tests**, all unit <!-- R-COUNT -->
+- **194 tests**, all unit <!-- R-COUNT -->
 - **Resume here:** v0.3 on the branch `feat/collector`, waiting for its pull request; next is P1-03 (v0.4): write its plan from design §8 and the notes of §5.
 - Active exceptions (disabled, pending validation, intentionally red): none.
 
@@ -20,7 +20,7 @@
 | P1-06 | v0.7 Always on | daily run, history kept, GitHub Pages | §5 |
 | P2-01 | v0.8 Confidence | intervals, insufficient data, quarantine suggestion | §5 |
 | P2-02 | v1.0 Proof | simulator, precision and recall, real results | §5 |
-| P2-04 | Findings of the v0.1 review | small robustness and CI items | §5 |
+| P2-04 | Findings of the reviews | small robustness and CI items | §5 |
 | P2-05 | Faster first collection | 28 minutes for 10 repositories, all of it waiting | §5 |
 | P2-03 | v1.1 In the PR | reusable Action that comments on known flaky tests | §5 |
 
@@ -72,8 +72,9 @@
 #### P2-05 Faster first collection
 - Measured on 2026-12-28: 0.9 s per list of jobs and 0.7 s per download, one at a time; 4 at a time gave 0.6 s and 0.3 s. Parsing and database take almost nothing.
 - GitHub asks for serial requests, and the next collections take half a minute: only worth it if a full collection has to be repeated.
-#### P2-04 Findings of the v0.1 review
-- Names and messages: escape control characters and line breaks before printing (a name can imitate a section of the report).
+#### P2-04 Findings of the reviews
+- Names and messages: escape control characters and line breaks before printing (a name can imitate a section of the report); since v0.3 also the file names inside an artifact.
+- `collect` (review of v0.3): a `GITHUB_TOKEN` that is not ASCII ends in a traceback; two collections at once on one database fail with a `UNIQUE` message; a database error in the middle loses the line of that repository.
 - A failure with only `type` shows no reason: fall back to `type`.
 - 3,000 nested suites end in a `RecursionError` traceback: report the file as invalid.
 - A report with no test, next to a good one, is counted as read with no note.

@@ -26,6 +26,16 @@ def encrypted() -> bytes:
     return bytes(content)
 
 
+def damaged_lzma() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_LZMA) as archive:
+        archive.writestr("a.xml", REPORT)
+    content = bytearray(buffer.getvalue())
+    # The options of LZMA, after the header, the name and 4 bytes of version and size.
+    content[30 + len("a.xml") + 4] = 0xFF
+    return bytes(content)
+
+
 def wrong_checksum() -> bytes:
     content = bytearray(zipped({"a.xml": REPORT}))
     content[content.index(b"PK\x01\x02") + 16] ^= 0xFF
@@ -66,6 +76,7 @@ def test_total_over_the_limit_is_an_error(monkeypatch: pytest.MonkeyPatch) -> No
         pytest.param(zipped({"a.xml": REPORT})[:-30], id="truncated"),
         pytest.param(encrypted(), id="encrypted"),
         pytest.param(wrong_checksum(), id="wrong checksum"),
+        pytest.param(damaged_lzma(), id="damaged lzma"),
     ],
 )
 def test_damaged_archive_is_an_error(content: bytes) -> None:

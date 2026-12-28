@@ -55,7 +55,11 @@ MIGRATIONS = (
     CREATE INDEX executions_by_test ON executions (test_id);
     """,
     """
-    CREATE TABLE repositories (name TEXT PRIMARY KEY, default_branch TEXT NOT NULL) STRICT;
+    CREATE TABLE repositories (
+      name TEXT PRIMARY KEY,
+      id INTEGER NOT NULL,
+      default_branch TEXT NOT NULL
+    ) STRICT;
     CREATE TABLE runs (
       id INTEGER PRIMARY KEY,
       repository TEXT NOT NULL REFERENCES repositories (name),
@@ -180,12 +184,29 @@ class Store:
             return self._add_reports(source, reports)
 
     def add_repository(self, repository: Repository) -> None:
+        """Store a repository. When it has a new name, its history moves to that name."""
         with self._transaction():
             self._db.execute(
-                "INSERT INTO repositories (name, default_branch) VALUES (?, ?)"
-                " ON CONFLICT DO UPDATE SET default_branch = excluded.default_branch",
-                (repository.name, repository.default_branch),
+                "INSERT INTO repositories (name, id, default_branch) VALUES (?, ?, ?)"
+                " ON CONFLICT DO UPDATE SET id = excluded.id,"
+                " default_branch = excluded.default_branch",
+                (repository.name, repository.id, repository.default_branch),
             )
+            old_names = self._db.execute(
+                "SELECT name FROM repositories WHERE id = ? AND name <> ?",
+                (repository.id, repository.name),
+            ).fetchall()
+            for (old_name,) in old_names:
+                names = (repository.name, old_name)
+                self._db.execute("UPDATE runs SET repository = ? WHERE repository = ?", names)
+                # "OR IGNORE": what was imported by hand under the new name stays as it is.
+                self._db.execute(
+                    "UPDATE OR IGNORE reports SET repository = ? WHERE repository = ?", names
+                )
+                self._db.execute(
+                    "UPDATE OR IGNORE tests SET repository = ? WHERE repository = ?", names
+                )
+                self._db.execute("DELETE FROM repositories WHERE name = ?", (old_name,))
 
     def add_run(self, run: Run, attempts: Sequence[Attempt], jobs: Sequence[Job]) -> int:
         """Store a run and return how many jobs are new. What is stored already is kept."""

@@ -6,13 +6,23 @@ from datetime import datetime
 from fnmatch import fnmatchcase
 
 from flakiness.archive import ArchiveError, read_archive
-from flakiness.github import ExpiredError, GitHub
+from flakiness.github import (
+    ExpiredError,
+    GitHub,
+    GitHubError,
+    RateLimitError,
+    TemporaryError,
+    TokenError,
+    TooLargeError,
+)
 from flakiness.loader import LoadedReport
 from flakiness.models import Artifact, ArtifactState, Attempt, Job, Run
 from flakiness.store import Source, Store
 
 # Bytes of the zip.
 ARCHIVE_LIMIT = 50 * 1024 * 1024
+# Downloads without an answer, one after the other, that mean GitHub is not answering at all.
+MAX_SILENT = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +48,8 @@ class Progress:
     # Artifacts of an attempt that is not in the list of runs yet.
     waiting: int = 0
     unusable: list[str] = field(default_factory=list)
+    # Not recorded: the next collection tries them again.
+    failed: list[str] = field(default_factory=list)
 
 
 def collect(github: GitHub, store: Store, target: Target, progress: Progress) -> None:
@@ -52,6 +64,7 @@ def collect(github: GitHub, store: Store, target: Target, progress: Progress) ->
         if not stored or stored[-1].number < run.last_attempt.number:
             known[run.id] = _add_run(github, store, run, progress)
     done = store.known_artifacts(repository.name)
+    silent = 0
     for artifact in github.artifacts(repository.name):
         if (
             artifact.id in done
@@ -72,7 +85,17 @@ def collect(github: GitHub, store: Store, target: Target, progress: Progress) ->
             artifact.run_id,
             attempt,
         )
-        _add_artifact(github, store, artifact, source, progress)
+        try:
+            _add_artifact(github, store, artifact, source, progress)
+            silent = 0
+        except (RateLimitError, TokenError):
+            raise
+        except GitHubError as error:
+            # One bad artifact does not hide the next ones, which expire too.
+            progress.failed.append(f"{artifact.name} of run {artifact.run_id}: {error}")
+            silent = silent + 1 if isinstance(error, TemporaryError) else 0
+            if silent == MAX_SILENT:
+                raise
 
 
 def own_jobs(jobs: Iterable[Job]) -> list[Job]:
@@ -109,13 +132,14 @@ def _add_artifact(
     github: GitHub, store: Store, artifact: Artifact, source: Source, progress: Progress
 ) -> None:
     state = ArtifactState.STORED
+    too_large = f"larger than {ARCHIVE_LIMIT // 1024**2} MB"
     problems: list[str] = []
     reports: tuple[LoadedReport, ...] = ()
     if artifact.expired:
         state = ArtifactState.EXPIRED
     elif artifact.size > ARCHIVE_LIMIT:
         state = ArtifactState.UNUSABLE
-        problems = [f"larger than {ARCHIVE_LIMIT // 1024**2} MB"]
+        problems = [too_large]
     else:
         try:
             loaded = read_archive(github.download(source.repository, artifact.id, ARCHIVE_LIMIT))
@@ -126,6 +150,9 @@ def _add_artifact(
                 problems = problems or ["no JUnit report"]
         except ExpiredError:
             state = ArtifactState.EXPIRED
+        except TooLargeError:
+            state = ArtifactState.UNUSABLE
+            problems = [too_large]
         except ArchiveError as error:
             state = ArtifactState.UNUSABLE
             problems = [str(error)]

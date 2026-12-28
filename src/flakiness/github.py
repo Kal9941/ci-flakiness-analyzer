@@ -38,7 +38,15 @@ class RateLimitError(GitHubError):
         self.resume_at = resume_at
 
 
-class _TemporaryError(GitHubError):
+class TooLargeError(GitHubError):
+    """The file is over the limit of the caller."""
+
+
+class TokenError(GitHubError):
+    """The token does not work: nothing else will."""
+
+
+class TemporaryError(GitHubError):
     """Worth another try."""
 
 
@@ -83,7 +91,8 @@ class GitHub:
 
     def repository(self, name: str) -> Repository:
         return self._one(
-            f"/repos/{name}", lambda item: Repository(item["full_name"], item["default_branch"])
+            f"/repos/{name}",
+            lambda item: Repository(int(item["id"]), item["full_name"], item["default_branch"]),
         )
 
     def runs(self, repository: str) -> Iterator[Run]:
@@ -137,7 +146,7 @@ class GitHub:
         for pause in RETRY_PAUSES:
             try:
                 return self._try(path, params, limit)
-            except _TemporaryError:
+            except TemporaryError:
                 time.sleep(pause)
         return self._try(path, params, limit)
 
@@ -149,11 +158,11 @@ class GitHub:
                 for chunk in response.iter_bytes():
                     content += chunk
                     if limit is not None and len(content) > limit:
-                        raise GitHubError(f"{path} is larger than {limit} bytes")
+                        raise TooLargeError(f"{path} is larger than {limit} bytes")
                 return bytes(content)
         except httpx.HTTPError as error:
             # Only the kind of error: its text can have the address of a download.
-            raise _TemporaryError(f"{path}: {type(error).__name__}") from error
+            raise TemporaryError(f"{path}: {type(error).__name__}") from error
 
 
 def _check(path: str, response: httpx.Response) -> None:
@@ -166,17 +175,19 @@ def _check(path: str, response: httpx.Response) -> None:
         if headers.get("x-ratelimit-remaining") == "0" and reset.isdecimal():
             raise RateLimitError(datetime.fromtimestamp(int(reset), UTC))
         wait = headers.get("retry-after", "")
-        if wait or status == HTTPStatus.TOO_MANY_REQUESTS:
+        # The secondary limit can come with no header at all.
+        secondary = b"secondary rate limit" in response.read()
+        if wait or secondary or status == HTTPStatus.TOO_MANY_REQUESTS:
             seconds = int(wait) if wait.isdecimal() else DEFAULT_WAIT
             raise RateLimitError(datetime.now(UTC) + timedelta(seconds=seconds))
         raise GitHubError(f"{path}: not allowed with this token")
     if status == HTTPStatus.UNAUTHORIZED:
-        raise GitHubError("GitHub refused the token")
+        raise TokenError("GitHub refused the token")
     if status == HTTPStatus.NOT_FOUND:
         raise GitHubError(f"{path}: not found, or not visible to this token")
     if status == HTTPStatus.GONE:
         raise ExpiredError(f"{path}: expired")
-    kind = _TemporaryError if status >= HTTPStatus.INTERNAL_SERVER_ERROR else GitHubError
+    kind = TemporaryError if status >= HTTPStatus.INTERNAL_SERVER_ERROR else GitHubError
     raise kind(f"{path}: GitHub answered {status}")
 
 

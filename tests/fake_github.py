@@ -19,6 +19,7 @@ def minute(number: float) -> str:
 @dataclass
 class FakeRepository:
     name: str = "owner/repo"
+    id: int = 1
     # Attempts of each run by id, the newest last.
     runs: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
     jobs: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
@@ -88,6 +89,8 @@ class FakeRepository:
 class FakeGitHub:
     def __init__(self, *repositories: FakeRepository) -> None:
         self.repositories = {r.name.lower(): r for r in repositories}
+        # Old name to new one: GitHub redirects it.
+        self.renamed: dict[str, str] = {}
         self.requests: list[str] = []
 
     def client(self) -> GitHub:
@@ -100,12 +103,15 @@ class FakeGitHub:
     def _answer(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request.url.path)
         found = re.fullmatch(r"/repos/([^/]+/[^/]+)(?:/actions/(.+))?", request.url.path)
-        repository = found and self.repositories.get(found[1].lower())
+        name = found[1].lower() if found else ""
+        repository = self.repositories.get(self.renamed.get(name, name))
         if not found or not repository:
             return httpx.Response(404)
         match (found[2] or "").split("/"):
             case [""]:
-                return self._json(full_name=repository.name, default_branch="main")
+                return self._json(
+                    id=repository.id, full_name=repository.name, default_branch="main"
+                )
             case ["runs"]:
                 return self._json(workflow_runs=[a[-1] for a in repository.runs.values()])
             case ["runs", run, "attempts", number]:

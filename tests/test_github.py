@@ -7,7 +7,14 @@ from typing import Any
 import httpx
 import pytest
 
-from flakiness.github import ExpiredError, GitHub, GitHubError, RateLimitError, find_token
+from flakiness.github import (
+    ExpiredError,
+    GitHub,
+    GitHubError,
+    RateLimitError,
+    TooLargeError,
+    find_token,
+)
 from flakiness.models import Artifact, Attempt, Job, Repository, Run
 from tests.paths import FIXTURES
 
@@ -83,8 +90,8 @@ def test_records_of_a_real_run() -> None:
 
 
 def test_name_as_the_api_writes_it() -> None:
-    handler = answer({"full_name": "Owner/Repo", "default_branch": "main"})
-    assert client(handler).repository("owner/repo") == Repository("Owner/Repo", "main")
+    handler = answer({"id": 5, "full_name": "Owner/Repo", "default_branch": "main"})
+    assert client(handler).repository("owner/repo") == Repository(5, "Owner/Repo", "main")
 
 
 def test_follows_every_page() -> None:
@@ -142,6 +149,13 @@ def test_too_many_requests_waits_a_minute(headers: dict[str, str]) -> None:
     assert before + minute <= caught.value.resume_at <= datetime.now(UTC) + minute
 
 
+def test_secondary_rate_limit_without_headers() -> None:
+    message = {"message": "You have exceeded a secondary rate limit. Please wait."}
+    handler = lambda _: httpx.Response(403, json=message, headers={"x-ratelimit-remaining": "9"})  # noqa: E731
+    with pytest.raises(RateLimitError):
+        client(handler).jobs(REPO, RUN)
+
+
 @pytest.mark.parametrize(
     ("status", "message"),
     [(401, "refused the token"), (403, "not allowed"), (404, "not found"), (418, "answered 418")],
@@ -192,7 +206,7 @@ def test_download_over_the_limit_stops() -> None:
             sent += 10
             yield b"x" * 10
 
-    with pytest.raises(GitHubError, match="larger than"):
+    with pytest.raises(TooLargeError, match="larger than"):
         client(lambda _: httpx.Response(200, content=body())).download(REPO, 1, 50)
     assert sent < 100
 
