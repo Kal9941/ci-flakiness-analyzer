@@ -3,7 +3,7 @@
 > **Updated:** 2026-12-28 · **How to read:** hot up to `<!-- end-hot -->` — §1 numbers, §2 backlog table (title + 1 line), §3 pointer, §4 multi-session. Cold: §5 body of each item (open with `Grep "#### P1-01"`). Validation and delivery history: `LOGS.md`.
 
 ## 1. Status
-- **34 tests** — (count per file/group, numbers only; same source as `PROJECT_CONTEXT.md` §1) <!-- R-COUNT -->
+- **41 tests** — (count per file/group, numbers only; same source as `PROJECT_CONTEXT.md` §1) <!-- R-COUNT -->
 - **Resume here:** v0.1 delivered; next is P1-01 (v0.2): write its plan from design §8.
 - Active exceptions (disabled, pending validation, intentionally red): none.
 
@@ -22,6 +22,7 @@
 | P1-06 | v0.7 Always on | daily run, history kept, GitHub Pages | §5 |
 | P2-01 | v0.8 Confidence | intervals, insufficient data, quarantine suggestion | §5 |
 | P2-02 | v1.0 Proof | simulator, precision and recall, real results | §5 |
+| P2-04 | Findings of the v0.1 review | small robustness and CI items | §5 |
 | P2-03 | v1.1 In the PR | reusable Action that comments on known flaky tests | §5 |
 
 ---
@@ -68,3 +69,9 @@
 - Scope and "done when": design §8.
 #### P2-03 v1.1 In the PR
 - Scope and "done when": design §8.
+#### P2-04 Findings of the v0.1 review
+- Names and messages: escape control characters and line breaks before printing (a name can imitate a section of the report).
+- A failure with only `type` shows no reason: fall back to `type`.
+- 3,000 nested suites end in a `RecursionError` traceback: report the file as invalid.
+- A report with no test, next to a good one, is counted as read with no note.
+- CI: newer major versions of the actions (Node 20 is deprecated); `uv sync --locked` instead of `--frozen`.

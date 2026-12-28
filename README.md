@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![AI Governance](https://img.shields.io/badge/AI%20Governance-ACF-blueviolet?style=for-the-badge)](#-ai-agent-governance-agents)
 
-> **34 tests** · command line · reads JUnit reports and shows totals, failures and the slowest tests; the goal is to find flaky tests in the history of GitHub Actions, with a visual dashboard for QA. <!-- R-COUNT -->
+> **41 tests** · command line · reads JUnit reports and shows totals, failures and the slowest tests; the goal is to find flaky tests in the history of GitHub Actions, with a visual dashboard for QA. <!-- R-COUNT -->
 
 **Status: v0.1.** It reads the reports of a local folder. It does **not** detect flaky tests yet: that needs history (v0.2 and v0.3) and arrives in v0.4. What is planned is marked as planned.
 
@@ -16,8 +16,8 @@
 | Capability | Implementation | Result |
 | :--- | :--- | :--- |
 | **Reads real reports** | one parser for nested suites, cases outside a suite and missing fields | 10 reports from 8 of my repositories (pytest, Playwright, Cypress, Cucumber, Surefire, Gradle, node:test, pgTAP): 2,924 results, the same number as in the files (2026-12-28) |
-| **Never invents a duration** | a missing or invalid time is "no duration", not zero | 615 of 657 pgTAP and node:test results have no time; they are counted and left out of the ranking |
-| **Says what it did not read** | a broken file, or an XML that is not JUnit, is listed with the reason | a folder with nothing readable, or with no test, ends with an error and never looks like a success |
+| **Never invents a duration** | a missing or invalid time is "no duration", not zero; an ambiguous one (`0,5`) too | 615 of 657 pgTAP and node:test results have no time; they are counted and left out of the ranking |
+| **Says what it did not read** | a broken file, an XML that is not JUnit or a folder without permission is listed with the reason | a folder with nothing readable, or with no test, ends with an error and never looks like a success |
 | **Order does not matter** | property-based test with Hypothesis over shuffled results | it found a tie between an empty and a missing failure message before the first release |
 | **Refuses unsafe XML** | defusedxml, with entities rejected | covered by a test |
 
@@ -83,11 +83,11 @@ Planned tools: Python 3.13, uv, Typer, httpx, SQLite and Jinja2; tested with pyt
 
 | File | Tests | Covers |
 | :--- | ---: | :--- |
-| `tests/test_junit.py` | 15 | statuses, durations, nested suites, invalid files |
+| `tests/test_junit.py` | 20 | statuses, durations, nested and broken suites, invalid files |
 | `tests/test_cli.py` | 11 | the printed report, exit codes, special characters |
 | `tests/test_analyzer.py` | 5 | totals, ranking, order of the input |
-| `tests/test_loader.py` | 3 | subfolders, skipped and unreadable files |
-| **Total** | **34** | <!-- R-COUNT --> |
+| `tests/test_loader.py` | 5 | subfolders, skipped files, unreadable files and folders |
+| **Total** | **41** | <!-- R-COUNT --> |
 
 Reports in `tests/fixtures/real/` are excerpts of real runs. Those in `tests/fixtures/synthetic/` are made up, because the real reports collected so far have no failure.
 
@@ -128,13 +128,14 @@ Run the tests with `uv run pytest`.
 
 - One folder is one snapshot: there is no history, so no flakiness.
 - The same test on two browsers appears twice with the same name. Telling them apart is part of v0.2.
+- A suite that breaks outside its tests counts as one failure, named `(whole suite)`.
 - Retries hidden inside a run (Surefire `flakyFailure`) are not shown yet.
 
 ---
 
 ## 🔄 CI/CD
 
-[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and on `main`, on Linux and Windows: ruff, mypy `--strict`, pytest with at least 90% branch coverage, and the docs lint. On pull requests it also checks the commit messages and lists existing tests that were changed. The JUnit report is kept for 90 days, so that the tool can read its own history.
+[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and on `main`, on Linux and Windows: ruff, mypy `--strict`, pytest with at least 90% coverage of lines and branches, and the docs lint. On pull requests it also checks the commit messages and lists existing tests that were changed. The JUnit report is kept for 90 days, so that the tool can read its own history.
 
 ---
 

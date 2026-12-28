@@ -4,14 +4,17 @@ on:
   push:
     branches: [main]
   pull_request:
+    # "edited": a corrected title is checked again.
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  # Runs of main are history for this tool: they are never cancelled by a newer one.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   quality:

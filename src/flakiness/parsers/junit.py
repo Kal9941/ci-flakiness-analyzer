@@ -1,6 +1,7 @@
 """JUnit XML to executions. No network and no database."""
 
 import math
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from xml.etree.ElementTree import Element
@@ -11,6 +12,8 @@ from defusedxml.ElementTree import ParseError, parse
 from flakiness.models import Execution, Status
 
 MESSAGE_LIMIT = 4096
+# Surefire: "1,234.5". Any other comma is ambiguous ("0,5") and gives no duration.
+THOUSANDS = re.compile(r"[1-9]\d{0,2}(,\d{3})+(\.\d+)?")
 
 
 class InvalidReportError(Exception):
@@ -37,6 +40,11 @@ def _executions(node: Element, suite: str) -> Iterator[Execution]:
             yield _execution(child, suite)
         elif _tag(child) == "testsuite":
             yield from _executions(child, suite)
+        elif _tag(child) in {"failure", "error"}:
+            # The suite broke before or outside its tests.
+            yield Execution(
+                suite, "", "(whole suite)", Status.FAILED, duration=None, message=_message(child)
+            )
 
 
 def _execution(case: Element, suite: str) -> Execution:
@@ -58,9 +66,11 @@ def _execution(case: Element, suite: str) -> Execution:
 
 
 def _duration(text: str | None) -> float | None:
+    text = (text or "").strip()
+    if THOUSANDS.fullmatch(text):
+        text = text.replace(",", "")
     try:
-        # Surefire writes a thousands separator: "1,234.5".
-        seconds = float((text or "").replace(",", ""))
+        seconds = float(text)
     except ValueError:
         return None
     return seconds if math.isfinite(seconds) and seconds >= 0 else None

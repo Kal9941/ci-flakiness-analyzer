@@ -41,7 +41,7 @@ def test_case_without_time_has_no_duration() -> None:
     assert all(e.duration is None for e in got)
 
 
-@pytest.mark.parametrize("time", ["", "abc", "-1", "nan", "inf"])
+@pytest.mark.parametrize("time", ["", "abc", "-1", "nan", "inf", "0,5", "0,123", "1.234,5", "1,23"])
 def test_unusable_time_has_no_duration(tmp_path: Path, time: str) -> None:
     (got,) = parse_text(tmp_path, f'<testsuite><testcase name="a" time="{time}"/></testsuite>')
     assert got.duration is None
@@ -54,6 +54,14 @@ def test_cases_directly_under_testsuites_and_nested_suites(tmp_path: Path) -> No
         '<testcase name="b"/></testsuite></testsuite></testsuites>',
     )
     assert [(e.suite, e.name) for e in got] == [("", "a"), ("i", "b")]
+
+
+def test_error_of_a_whole_suite_is_a_failure(tmp_path: Path) -> None:
+    (got,) = parse_text(
+        tmp_path, '<testsuite name="db" tests="0"><error message="no connection"/></testsuite>'
+    )
+    assert (got.suite, got.name, got.status) == ("db", "(whole suite)", Status.FAILED)
+    assert got.message == "no connection"
 
 
 def test_namespace_is_ignored(tmp_path: Path) -> None:

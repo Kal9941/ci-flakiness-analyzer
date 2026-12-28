@@ -21,8 +21,8 @@ Command-line tool that reads the test history of GitHub Actions, stores it in SQ
 
 | Type | Qty | Scope | Notes |
 |---|---|---|---|
-| unit | 34 | `tests/test_*.py` | 2 of them start a real process or use Hypothesis |
-| **Total** | **34** | | <!-- R-COUNT --> |
+| unit | 41 | `tests/test_*.py` | 2 of them start a real process or use Hypothesis |
+| **Total** | **41** | | <!-- R-COUNT --> |
 
 > Tests only, every type included. One row per type; with one row per file, add a `Subtotal <type>` row for each type. The Total row is the source of the count (`AGENTS.md` `[R-COUNT]`).
 
@@ -87,15 +87,15 @@ docs/      design and plans
 ### 10.0 Index `[HOT]`
 | File · group | Identifiers | Qty | Area | Routes · PR |
 |---|---|---|---|---|
-| `tests/test_junit.py` | parser | 15 | XML → executions | — |
+| `tests/test_junit.py` | parser | 20 | XML → executions | — |
 | `tests/test_cli.py` | command | 11 | printed report, exit codes | — |
 | `tests/test_analyzer.py` | summary | 5 | totals, ranking, order | — |
-| `tests/test_loader.py` | folder | 3 | subfolders, skipped files | — |
+| `tests/test_loader.py` | folder | 5 | subfolders, skipped files and folders | — |
 
 ### 10.1 What each file validates
 | # | Location | Name | What it does/validates |
 |---|---|---|---|
-| 1 | `tests/test_junit.py` | 8 functions, 15 cases | statuses, unusable times (5), namespace, message limit, nested suites, invalid files (4), 2 real excerpts |
+| 1 | `tests/test_junit.py` | 9 functions, 20 cases | statuses, unusable times (9), error of a whole suite, namespace, message limit, nested suites, invalid files (4), 2 real excerpts |
 | 2 | `tests/test_cli.py` | 11 functions | full text, `--slowest`, exit codes 0, 1 and 2, legacy console in a real process |
 | 3 | `tests/test_analyzer.py` | 5 functions | ranking without skipped or untimed tests; order property (Hypothesis) |
-| 4 | `tests/test_loader.py` | 3 functions | relative names, any case of `.xml`, unreadable file |
+| 4 | `tests/test_loader.py` | 5 functions | Windows junctions, relative names, any case of `.xml`, unreadable file and folder |
