@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 
 
@@ -18,3 +19,16 @@ class Execution:
     status: Status
     duration: float | None
     message: str | None
+    # Playwright only: the browser or device.
+    project: str = ""
+    # Which one, when the same test appears more than once in a report.
+    occurrence: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class Report:
+    """One file of results."""
+
+    executions: tuple[Execution, ...]
+    reported_at: datetime | None
+    sha256: str

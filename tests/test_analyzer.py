@@ -5,8 +5,7 @@ from hypothesis import strategies as st
 
 from flakiness.analyzer import summarize
 from flakiness.models import Execution, Status
-from flakiness.parsers.junit import parse_file
-from tests.paths import REAL, SYNTHETIC
+from tests.paths import REAL, SYNTHETIC, executions_of
 
 names = st.text("ab", max_size=2)
 executions = st.builds(
@@ -17,23 +16,25 @@ executions = st.builds(
     status=st.sampled_from(Status),
     duration=st.none() | st.floats(0, 100),
     message=st.none() | names,
+    project=names,
+    occurrence=st.integers(1, 3),
 )
 
 
 def test_summary_of_mixed() -> None:
-    s = summarize(parse_file(SYNTHETIC / "mixed.xml"), slowest=2)
+    s = summarize(executions_of(SYNTHETIC / "mixed.xml"), slowest=2)
     assert (s.total, s.passed, s.failed, s.skipped) == (5, 2, 2, 1)
     assert [e.name for e in s.failures] == ["breaks", "fails"]
     assert [e.name for e in s.slowest] == ["long", "fails"]
 
 
 def test_skipped_tests_are_not_ranked() -> None:
-    s = summarize(parse_file(SYNTHETIC / "mixed.xml"))
+    s = summarize(executions_of(SYNTHETIC / "mixed.xml"))
     assert [e.name for e in s.slowest] == ["long", "fails", "passes", "breaks"]
 
 
 def test_cases_without_duration_are_counted_and_not_ranked() -> None:
-    s = summarize(parse_file(REAL / "pgtap.xml"))
+    s = summarize(executions_of(REAL / "pgtap.xml"))
     assert (s.total, s.without_duration, s.slowest) == (5, 5, ())
 
 

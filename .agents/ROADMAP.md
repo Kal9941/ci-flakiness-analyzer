@@ -3,8 +3,8 @@
 > **Updated:** 2026-12-28 · **How to read:** hot up to `<!-- end-hot -->` — §1 numbers, §2 backlog table (title + 1 line), §3 pointer, §4 multi-session. Cold: §5 body of each item (open with `Grep "#### P1-01"`). Validation and delivery history: `LOGS.md`.
 
 ## 1. Status
-- **41 tests** — (count per file/group, numbers only; same source as `PROJECT_CONTEXT.md` §1) <!-- R-COUNT -->
-- **Resume here:** v0.1 delivered; next is P1-01 (v0.2): write its plan from design §8.
+- **92 tests** — (count per file/group, numbers only; same source as `PROJECT_CONTEXT.md` §1) <!-- R-COUNT -->
+- **Resume here:** v0.2 delivered; next is P1-02 (v0.3): write its plan from design §8 and summarize it in the chat before asking for approval.
 - Active exceptions (disabled, pending validation, intentionally red): none.
 
 ---
@@ -14,7 +14,6 @@
 
 | ID | Item | Summary | Detail |
 |---|---|---|---|
-| P1-01 | v0.2 Memory | SQLite, `import`, test identity, 8 report formats | §5 |
 | P1-02 | v0.3 Collector | runs, attempts, jobs and artifacts from GitHub | §5 |
 | P1-03 | v0.4 Detection | confirmed and probable flaky, tests and jobs | §5 |
 | P1-04 | v0.5 Report | Markdown and HTML with weekly trend | §5 |
@@ -49,12 +48,13 @@
 ### 🔴 P0 — Infrastructure and stability
 
 ### 🟡 P1 — Pending rules and features
-#### P1-01 v0.2 Memory
-- Scope and "done when": design §8.
 #### P1-02 v0.3 Collector
 - Scope and "done when": design §8.
+- The key of a report must include run and attempt, not only the content: a pgTAP report has no time and is the same file at every clean run (review of v0.2).
+- Several files of one artifact and attempt are one set, not several runs. Take the repository name as the API writes it.
 #### P1-03 v0.4 Detection
 - Scope and "done when": design §8.
+- An occurrence above 1 is weaker evidence: the number shifts when repeated tests are reordered or filtered.
 #### P1-04 v0.5 Report
 - Scope and "done when": design §8.
 #### P1-05 v0.6 QA dashboard

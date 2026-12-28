@@ -83,7 +83,7 @@ def test_missing_durations_are_reported(tmp_path: Path) -> None:
 
 def test_version() -> None:
     got = run("--version")
-    assert (got.exit_code, got.stdout) == (0, "0.1.0\n")
+    assert (got.exit_code, got.stdout) == (0, "0.2.0\n")
 
 
 def test_special_names_survive_a_legacy_console(tmp_path: Path) -> None:
@@ -107,3 +107,104 @@ def test_suite_equal_to_the_class_is_shown_once(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert "  1.00s  a.spec.ts > b\n" in run("analyze", tmp_path).stdout
+
+
+def test_title_shows_the_project(tmp_path: Path) -> None:
+    shutil.copy(REAL / "playwright.xml", tmp_path)
+    got = run("analyze", tmp_path, "--slowest", "1")
+    name = "Shopping cart › Should add an item and show it in the cart"
+    assert f"  1.86s  tests/ui/cart.spec.ts > {name} [firefox]\n" in got.stdout
+
+
+IMPORTED = """\
+2 new reports, 1 already known: 10 executions, 10 new tests
+Database {database}: 10 tests, 10 executions
+
+Skipped files (1)
+  broken.xml: not valid XML"""
+
+
+def reports_folder(folder: Path) -> Path:
+    reports = folder / "reports"
+    reports.mkdir()
+    shutil.copy(SYNTHETIC / "mixed.xml", reports)
+    shutil.copy(SYNTHETIC / "mixed.xml", reports / "copy.xml")
+    shutil.copy(REAL / "pytest.xml", reports)
+    (reports / "broken.xml").write_text("<testsuite", encoding="utf-8")
+    return reports
+
+
+def test_import_text(tmp_path: Path) -> None:
+    database = tmp_path / "a.db"
+    got = run("import", reports_folder(tmp_path), "--db", database, "--repository", "me/app")
+    assert got.exit_code == 0
+    assert got.stdout.startswith(IMPORTED.format(database=database))
+
+
+def test_import_again_adds_nothing(tmp_path: Path) -> None:
+    command = ("import", reports_folder(tmp_path), "--db", tmp_path / "a.db")
+    run(*command, "--repository", "me/app")
+    got = run(*command, "--repository", "me/app")
+    assert got.stdout.startswith("0 new reports, 3 already known: 0 executions, 0 new tests\n")
+    assert "10 tests, 10 executions\n" in got.stdout
+
+
+def test_import_keeps_the_sources_apart(tmp_path: Path) -> None:
+    command = ("import", reports_folder(tmp_path), "--db", tmp_path / "a.db", "--repository", "r")
+    run(*command, "--workflow", "CI", "--artifact", "junit")
+    run(*command, "--workflow", "Nightly", "--artifact", "junit")
+    got = run(*command, "--workflow", "CI", "--artifact", "junit-edge")
+    assert ": 30 tests, 30 executions\n" in got.stdout
+
+
+def test_import_needs_a_repository(tmp_path: Path) -> None:
+    reports = reports_folder(tmp_path)
+    assert run("import", reports, "--db", tmp_path / "a.db").exit_code == 2
+    assert run("import", reports, "--db", tmp_path / "a.db", "--repository", " ").exit_code == 2
+    assert not (tmp_path / "a.db").exists()
+
+
+def test_import_with_nothing_readable(tmp_path: Path) -> None:
+    got = run("import", tmp_path, "--db", tmp_path / "a.db", "--repository", "me/app")
+    assert (got.exit_code, got.stdout) == (1, "")
+    assert got.stderr == f"No XML file found in {tmp_path}\n"
+    assert not (tmp_path / "a.db").exists()
+
+
+def test_import_into_another_file(tmp_path: Path) -> None:
+    reports = reports_folder(tmp_path)
+    target = reports / "pytest.xml"
+    before = target.read_bytes()
+    got = run("import", reports, "--db", target, "--repository", "me/app")
+    assert (got.exit_code, got.stdout) == (1, "")
+    assert "is not a flakiness database" in got.stderr
+    assert target.read_bytes() == before
+
+
+def test_import_warns_when_two_files_have_the_same_test(tmp_path: Path) -> None:
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    for name, result in (("a", ""), ("b", "<failure/>")):
+        (reports / f"{name}.xml").write_text(
+            f'<testsuite name="s"><testcase name="works">{result}</testcase></testsuite>',
+            encoding="utf-8",
+        )
+    got = run("import", reports, "--db", tmp_path / "a.db", "--repository", "me/app")
+    assert got.exit_code == 0
+    assert got.stderr == (
+        "Warning: 1 test appears in more than one file and is stored as several runs of it.\n"
+        "If the files are parts of one run, import each part with its own --artifact.\n"
+    )
+
+
+def test_import_does_not_warn_about_a_copy_of_the_same_file(tmp_path: Path) -> None:
+    got = run(
+        "import", reports_folder(tmp_path), "--db", tmp_path / "a.db", "--repository", "me/app"
+    )
+    assert got.stderr == ""
+
+
+def test_import_refuses_a_name_that_is_not_text(tmp_path: Path) -> None:
+    command = ("import", reports_folder(tmp_path), "--db", tmp_path / "a.db")
+    assert run(*command, "--repository", "caf\udce9").exit_code == 2
+    assert run(*command, "--repository", "r", "--artifact", "caf\udce9").exit_code == 2

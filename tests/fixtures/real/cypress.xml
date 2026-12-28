@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites name="Mocha Tests" time="41.438" tests="3" failures="0">
+  <testsuite name="Alternative Users &amp; Known Defects Tests" timestamp="2026-12-28T10:54:07" tests="3" time="41.436" failures="0">
+    <testcase name="Alternative Users &amp; Known Defects Tests Should show the wrong images and block the checkout for problem_user" time="2.100" classname="Should show the wrong images and block the checkout for problem_user">
+    </testcase>
+    <testcase name="Alternative Users &amp; Known Defects Tests Should fail to sort and to finish the order for error_user" time="2.190" classname="Should fail to sort and to finish the order for error_user">
+    </testcase>
+    <testcase name="Alternative Users &amp; Known Defects Tests Should show wrong prices and a wrong backpack image for visual_user" time="0.805" classname="Should show wrong prices and a wrong backpack image for visual_user">
+    </testcase>
+  </testsuite>
+</testsuites>

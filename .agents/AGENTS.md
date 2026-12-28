@@ -218,7 +218,8 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 ### 3.7 Architecture and implementation lessons `[R-ARCH]`
 | Layer / topic | Rule | Why |
 |---|---|---|
-| (no lessons recorded yet) | | |
+| SQLite | open the file read-write even to check it | a read-only connection cannot undo a killed import and calls a good database foreign (2026-12-28, review of v0.2) |
+| SQLite | turn `foreign_keys` on after the migrations, with `foreign_key_check` before the commit | a table that others refer to cannot be rebuilt with it on, and it does not change inside a transaction |
 <!-- /DEV -->
 
 ## 4. System heuristics `[R-UI]`
