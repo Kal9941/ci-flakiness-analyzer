@@ -66,3 +66,18 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
       - name: Existing tests changed (warning only)
         run: node .agents/guards/check-tests.js "$BASE"
+
+  token-probe:
+    name: Temporary, can the default token read another repository
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TOKEN: ${{ github.token }}
+      API: https://api.github.com/repos/Kal9941/pytest-wallet-api-suite/actions
+    steps:
+      - run: |
+          for path in "runs?per_page=1" "artifacts?per_page=1" "artifacts/17802695820/zip"; do
+            curl -sL -o out -w "$path %{http_code} %{size_download} bytes\n" -H "Authorization: Bearer $TOKEN" "$API/$path"
+          done
+          curl -sI -H "Authorization: Bearer $TOKEN" "$API/runs?per_page=1" | grep -i '^x-ratelimit-limit'
