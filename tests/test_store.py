@@ -2,7 +2,8 @@ import sqlite3
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -12,7 +13,17 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from flakiness.loader import LoadedReport
-from flakiness.models import Execution, Report, Status
+from flakiness.models import (
+    Artifact,
+    ArtifactState,
+    Attempt,
+    Execution,
+    Job,
+    Report,
+    Repository,
+    Run,
+    Status,
+)
 from flakiness.parsers.junit import parse
 from flakiness.store import MIGRATIONS, ImportResult, Source, Store, StoreError
 from tests.paths import SYNTHETIC
@@ -277,7 +288,7 @@ def test_future_migration_can_rebuild_a_table(
     monkeypatch.setattr("flakiness.store.MIGRATIONS", (*MIGRATIONS, rebuild))
     with Store(tmp_path / "a.db") as store:
         assert store.count_executions() == 1
-    assert rows(tmp_path / "a.db", "PRAGMA user_version") == [(2,)]
+    assert rows(tmp_path / "a.db", "PRAGMA user_version") == [(len(MIGRATIONS) + 1,)]
 
 
 def test_migration_that_breaks_references_is_undone(
@@ -289,3 +300,134 @@ def test_migration_that_breaks_references_is_undone(
     with pytest.raises(StoreError, match="broken references"):
         Store(tmp_path / "a.db")
     assert rows(tmp_path / "a.db", "SELECT count(*) FROM reports") == [(1,)]
+
+
+START = datetime(2026, 12, 22, 0, 48, 45, tzinfo=UTC)
+FIRST = Attempt(1, "failure", START, START + timedelta(minutes=2))
+SECOND = Attempt(2, "success", START + timedelta(minutes=4), START + timedelta(minutes=6))
+RUN = Run(7, "owner/repo", "CI", "push", "main", "c0", "t0", START, SECOND)
+JOB = Job(70, 1, "test", "failure", START, START + timedelta(minutes=2))
+JOB_AGAIN = Job(71, 2, "test", "success", SECOND.started_at, None)
+
+
+def artifact(number: int, name: str = "junit") -> Artifact:
+    return Artifact(number, RUN.id, name, 100, START + timedelta(minutes=1), expired=False)
+
+
+def source(attempt: int) -> Source:
+    return Source("owner/repo", "CI", "junit", RUN.id, attempt)
+
+
+def with_run(path: Path) -> Store:
+    store = Store(path)
+    store.add_repository(Repository("owner/repo", "main"))
+    store.add_run(RUN, [FIRST, SECOND], [JOB, JOB_AGAIN])
+    return store
+
+
+def test_database_of_version_1_is_upgraded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "a.db"
+    with monkeypatch.context() as patch:
+        patch.setattr("flakiness.store.MIGRATIONS", MIGRATIONS[:1])
+        with Store(file):
+            pass
+    # Written by hand: today's code writes the columns of version 2.
+    connection = sqlite3.connect(file)
+    with connection:
+        connection.execute(
+            "INSERT INTO reports VALUES (5, 'owner/repo', 'CI', 'junit', ?, 'a.xml', NULL, 'now')",
+            (one_test("1").report.sha256,),
+        )
+        connection.execute(
+            "INSERT INTO tests VALUES (9, 'owner/repo', 'CI', 'junit', '', '', 'c', 'n', 1)"
+        )
+        connection.execute("INSERT INTO executions VALUES (5, 9, 'failed', 1.5, 'boom')")
+    connection.close()
+    with Store(file) as store:
+        assert store.add(SOURCE, [one_test("1")]) == ImportResult(0, 1, 0, 0)
+    assert rows(file, "SELECT * FROM executions") == [(5, 9, "failed", 1.5, "boom")]
+    assert rows(file, "SELECT id, path, run_id, attempt FROM reports") == [(5, "a.xml", None, None)]
+    assert rows(file, "PRAGMA user_version") == [(len(MIGRATIONS),)]
+
+
+def test_same_content_in_two_attempts_is_two_reports(tmp_path: Path) -> None:
+    with with_run(tmp_path / "a.db") as store:
+        for number in (1, 2):
+            got = store.add_artifact(
+                artifact(number), source(number), ArtifactState.STORED, "", [one_test("1")]
+            )
+            assert (got.new_reports, got.new_executions) == (1, 1)
+        assert (store.count_tests(), store.count_executions()) == (1, 2)
+    assert rows(tmp_path / "a.db", "SELECT run_id, attempt FROM reports ORDER BY id") == [
+        (7, 1),
+        (7, 2),
+    ]
+
+
+def test_same_content_under_two_artifacts_of_an_attempt_is_stored_once(tmp_path: Path) -> None:
+    with with_run(tmp_path / "a.db") as store:
+        store.add_artifact(artifact(1), source(1), ArtifactState.STORED, "", [one_test("1")])
+        got = store.add_artifact(
+            artifact(2, "reports"), source(1), ArtifactState.STORED, "", [one_test("1")]
+        )
+        assert got == ImportResult(0, 1, 0, 0)
+        assert store.known_artifacts("owner/repo") == {1, 2}
+    assert rows(tmp_path / "a.db", "SELECT name FROM artifacts ORDER BY id") == [
+        ("junit",),
+        ("reports",),
+    ]
+
+
+def test_new_attempt_keeps_the_stored_ones(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as store:
+        store.add_repository(Repository("owner/repo", "main"))
+        store.add_run(replace(RUN, last_attempt=FIRST), [FIRST], [JOB])
+        store.add_run(RUN, [FIRST, SECOND], [JOB, JOB_AGAIN])
+        assert store.known_attempts("owner/repo") == {7: (FIRST, SECOND)}
+    assert rows(
+        tmp_path / "a.db", "SELECT id, attempt, name, conclusion FROM jobs ORDER BY id"
+    ) == [(70, 1, "test", "failure"), (71, 2, "test", "success")]
+
+
+def test_known_attempts_and_artifacts_are_per_repository(tmp_path: Path) -> None:
+    with with_run(tmp_path / "a.db") as store:
+        store.add_repository(Repository("owner/other", "master"))
+        store.add_run(replace(RUN, id=8, repository="owner/other"), [FIRST], [])
+        store.add_artifact(
+            replace(artifact(3), run_id=8),
+            Source("owner/other", "CI", "junit", 8, 1),
+            ArtifactState.UNUSABLE,
+            "not a zip file",
+            [],
+        )
+        assert store.known_attempts("owner/repo") == {7: (FIRST, SECOND)}
+        assert store.known_attempts("owner/other") == {8: (FIRST,)}
+        assert store.known_artifacts("owner/repo") == set()
+        assert store.known_artifacts("owner/other") == {3}
+
+
+def test_repository_keeps_the_newest_default_branch(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as store:
+        store.add_repository(Repository("owner/repo", "master"))
+        store.add_repository(Repository("owner/repo", "main"))
+    assert rows(tmp_path / "a.db", "SELECT * FROM repositories") == [("owner/repo", "main")]
+
+
+def test_expired_artifact_has_no_report(tmp_path: Path) -> None:
+    with with_run(tmp_path / "a.db") as store:
+        got = store.add_artifact(artifact(1), source(1), ArtifactState.EXPIRED, "", [])
+        assert got == ImportResult(0, 0, 0, 0)
+        assert store.known_artifacts("owner/repo") == {1}
+    assert rows(tmp_path / "a.db", "SELECT state, attempt FROM artifacts") == [("expired", 1)]
+
+
+def test_interrupted_artifact_is_not_known(tmp_path: Path) -> None:
+    def interrupted() -> Iterator[LoadedReport]:
+        yield one_test("1")
+        raise KeyboardInterrupt
+
+    with with_run(tmp_path / "a.db") as store:
+        with pytest.raises(KeyboardInterrupt):
+            store.add_artifact(artifact(1), source(1), ArtifactState.STORED, "", interrupted())
+        assert store.known_artifacts("owner/repo") == set()
+        assert store.count_executions() == 0
