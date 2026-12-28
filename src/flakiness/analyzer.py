@@ -40,16 +40,9 @@ def _duration(execution: Execution) -> float:
     return execution.duration or 0.0
 
 
-def _order(execution: Execution) -> tuple[str, str, str, str, float, bool, str]:
+def _order(execution: Execution) -> tuple[str | float, ...]:
     """Every field takes part, so the input order never shows in the result."""
     e = execution
     duration = -1.0 if e.duration is None else e.duration
-    return (
-        e.suite,
-        e.class_name,
-        e.name,
-        e.status,
-        duration,
-        e.message is not None,
-        e.message or "",
-    )
+    message = (e.message is not None, e.message or "")
+    return (e.suite, e.class_name, e.name, e.project, e.occurrence, e.status, duration, *message)

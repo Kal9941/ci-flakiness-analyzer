@@ -107,3 +107,10 @@ def test_suite_equal_to_the_class_is_shown_once(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert "  1.00s  a.spec.ts > b\n" in run("analyze", tmp_path).stdout
+
+
+def test_title_shows_the_project(tmp_path: Path) -> None:
+    shutil.copy(REAL / "playwright.xml", tmp_path)
+    got = run("analyze", tmp_path, "--slowest", "1")
+    name = "Shopping cart › Should add an item and show it in the cart"
+    assert f"  1.86s  tests/ui/cart.spec.ts > {name} [firefox]\n" in got.stdout

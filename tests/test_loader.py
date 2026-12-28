@@ -6,9 +6,7 @@ from typing import Any
 
 import pytest
 
-from flakiness import loader
 from flakiness.loader import LoadResult, load_folder
-from flakiness.models import Execution
 from tests.paths import REAL, SYNTHETIC
 
 
@@ -28,14 +26,14 @@ def test_reads_subfolders_and_reports_what_it_skips(tmp_path: Path) -> None:
 
 
 def test_folder_without_xml(tmp_path: Path) -> None:
-    assert load_folder(tmp_path) == LoadResult(executions=(), files_read=0, skipped=())
+    assert load_folder(tmp_path) == LoadResult(reports=(), skipped=())
 
 
 def test_unreadable_file_is_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def deny(path: Path) -> list[Execution]:
+    def deny(path: Path) -> bytes:
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr(loader, "parse_file", deny)
+    monkeypatch.setattr(Path, "read_bytes", deny)
     (tmp_path / "locked.xml").touch()
 
     got = load_folder(tmp_path)

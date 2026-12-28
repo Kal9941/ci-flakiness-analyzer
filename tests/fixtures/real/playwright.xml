@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites id="" name="" tests="6" failures="0" skipped="0" errors="0" time="159.27380810546876">
+  <testsuite name="tests/ui/cart.spec.ts" timestamp="2026-12-24T21:23:20.085Z" hostname="chromium" tests="1" failures="0" skipped="0" time="3.66" errors="0">
+    <testcase name="Shopping cart › Should add an item and show it in the cart" classname="tests/ui/cart.spec.ts" time="0.552">
+</testcase>
+  </testsuite>
+  <testsuite name="tests/ui/cart.spec.ts" timestamp="2026-12-24T21:23:20.085Z" hostname="firefox" tests="1" failures="0" skipped="0" time="10.844" errors="0">
+    <testcase name="Shopping cart › Should add an item and show it in the cart" classname="tests/ui/cart.spec.ts" time="1.863">
+</testcase>
+  </testsuite>
+  <testsuite name="tests/ui/cart.spec.ts" timestamp="2026-12-24T21:23:20.085Z" hostname="webkit" tests="1" failures="0" skipped="0" time="11.254" errors="0">
+    <testcase name="Shopping cart › Should add an item and show it in the cart" classname="tests/ui/cart.spec.ts" time="1.778">
+</testcase>
+  </testsuite>
+  <testsuite name="tests/setup/auth.setup.ts" timestamp="2026-12-24T21:23:20.085Z" hostname="setup" tests="1" failures="0" skipped="0" time="0.8" errors="0">
+    <testcase name="authenticate as standard_user" classname="tests/setup/auth.setup.ts" time="0.8">
+</testcase>
+  </testsuite>
+  <testsuite name="tests/setup/auth.setup.ts" timestamp="2026-12-24T21:23:20.085Z" hostname="setup" tests="1" failures="0" skipped="0" time="0.721" errors="0">
+    <testcase name="authenticate as standard_user" classname="tests/setup/auth.setup.ts" time="0.721">
+</testcase>
+  </testsuite>
+  <testsuite name="tests/setup/auth.setup.ts" timestamp="2026-12-24T21:23:20.085Z" hostname="setup" tests="1" failures="0" skipped="0" time="0.514" errors="0">
+    <testcase name="authenticate as standard_user" classname="tests/setup/auth.setup.ts" time="0.514">
+</testcase>
+  </testsuite>
+</testsuites>
