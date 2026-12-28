@@ -381,8 +381,8 @@ def test_same_content_under_two_artifacts_of_an_attempt_is_stored_once(tmp_path:
 def test_new_attempt_keeps_the_stored_ones(tmp_path: Path) -> None:
     with Store(tmp_path / "a.db") as store:
         store.add_repository(Repository("owner/repo", "main"))
-        store.add_run(replace(RUN, last_attempt=FIRST), [FIRST], [JOB])
-        store.add_run(RUN, [FIRST, SECOND], [JOB, JOB_AGAIN])
+        assert store.add_run(replace(RUN, last_attempt=FIRST), [FIRST], [JOB]) == 1
+        assert store.add_run(RUN, [FIRST, SECOND], [JOB, JOB_AGAIN]) == 1
         assert store.known_attempts("owner/repo") == {7: (FIRST, SECOND)}
     assert rows(
         tmp_path / "a.db", "SELECT id, attempt, name, conclusion FROM jobs ORDER BY id"

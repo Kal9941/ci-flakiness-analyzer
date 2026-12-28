@@ -187,8 +187,8 @@ class Store:
                 (repository.name, repository.default_branch),
             )
 
-    def add_run(self, run: Run, attempts: Sequence[Attempt], jobs: Sequence[Job]) -> None:
-        """Store a run with its attempts and jobs. What is stored already is kept."""
+    def add_run(self, run: Run, attempts: Sequence[Attempt], jobs: Sequence[Job]) -> int:
+        """Store a run and return how many jobs are new. What is stored already is kept."""
         with self._transaction():
             self._db.execute(
                 "INSERT INTO runs"
@@ -207,7 +207,7 @@ class Store:
                     for a in attempts
                 ],
             )
-            self._db.executemany(
+            new_jobs = self._db.executemany(
                 "INSERT INTO jobs"
                 " (id, run_id, attempt, name, conclusion, started_at, completed_at)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
@@ -219,6 +219,7 @@ class Store:
                     for j in jobs
                 ],
             )
+            return new_jobs.rowcount
 
     def add_artifact(
         self,
