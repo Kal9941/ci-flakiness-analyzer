@@ -21,8 +21,8 @@ Command-line tool that reads the test history of GitHub Actions, stores it in SQ
 
 | Type | Qty | Scope | Notes |
 |---|---|---|---|
-| unit | 341 | `tests/test_*.py` | 2 start a real process, 10 use Hypothesis, none uses the network |
-| **Total** | **341** | | <!-- R-COUNT --> |
+| unit | 348 | `tests/test_*.py` | 2 start a real process, 10 use Hypothesis, none uses the network |
+| **Total** | **348** | | <!-- R-COUNT --> |
 
 > Tests only, every type included. One row per type; with one row per file, add a `Subtotal <type>` row for each type. The Total row is the source of the count (`AGENTS.md` `[R-COUNT]`).
 
@@ -109,11 +109,11 @@ docs/      design and plans
 | `tests/test_config.py` | configuration | 23 | values and mistakes | — |
 | `tests/test_collector.py` | collection | 23 | what is new, attempts, copies | — |
 | `tests/test_detector.py` | detection | 28 | evidence, rates, durations, order | — |
-| `tests/test_speed.py` | speed | 24 | slow and slower | — |
+| `tests/test_speed.py` | speed | 29 | slow and slower | — |
 | `tests/test_trend.py` | trend | 8 | weeks, gaps, totals | — |
 | `tests/test_text_report.py` | whole text | 15 | speed, weeks, percentages, titles | — |
 | `tests/test_markdown_report.py` | Markdown | 7 | tables, escape, limits | — |
-| `tests/test_html_report.py` | page | 16 | no network, escape, charts | — |
+| `tests/test_html_report.py` | page | 18 | no network, escape, charts | — |
 | `tests/test_flaky_report.py` | text | 10 | findings to text | — |
 | `tests/test_archive.py` | zip | 11 | damaged and oversized archives | — |
 | `tests/test_formats.py` | samples | 9 | 8 test tools | — |
@@ -135,8 +135,8 @@ docs/      design and plans
 | 10 | `tests/test_config.py` | 4 functions, 23 cases | values with and without byte order mark, mistakes (19), no job to ignore, the file of this repository |
 | 11 | `tests/test_detector.py` | 17 functions, 28 cases | longest duration (4), attempts (3), skip in another file (2), order by the last failure, stated retries, same code (3), no evidence (6), rates (3), order, nothing; properties (3, Hypothesis): order and repetition, never failed, range of the rates |
 | 12 | `tests/test_flaky_report.py` | 10 functions | whole text, address of a run, retries, long evidence, many runs, every attempt, repeated test, nothing found, no run, name with a line break |
-| 13 | `tests/test_speed.py` | 14 functions, 24 cases | limit per report, floor (4), 10 and 20 executions, last ten, slower (7), only what passed (2), no duration, order; properties (3, Hypothesis) |
+| 13 | `tests/test_speed.py` | 18 functions, 29 cases | limit per report (3), one long execution (2), the ten before, floor (4), 10 and 20 executions, last ten, slower (7), only what passed (2), no duration, order; properties (3, Hypothesis) |
 | 14 | `tests/test_trend.py` | 8 functions | Monday in UTC, empty weeks, last 12, ten executions, two files, skipped, nothing; property (Hypothesis) |
 | 15 | `tests/test_text_report.py` | 8 functions, 15 cases | whole text, nothing found, too few executions, long lists, no result, no run, percentages (5), Mocha titles (4) |
 | 16 | `tests/test_markdown_report.py` | 7 functions | whole text, escape, hostile name, both medians, long lists, no run, no result |
-| 17 | `tests/test_html_report.py` | 11 functions, 16 cases | nothing loaded, document, whole report, charts, hostile names, every row, no run, nothing found, same bytes, bars (7) |
+| 17 | `tests/test_html_report.py` | 13 functions, 18 cases | nothing loaded, document, whole report, charts, bar of each week, chart with no rate, hostile names, every row, no run, nothing found, same bytes, bars (7) |

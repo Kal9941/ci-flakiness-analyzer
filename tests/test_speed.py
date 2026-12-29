@@ -150,3 +150,32 @@ def test_slow_is_always_above_its_limits(results: list[Result]) -> None:
 @given(st.floats(0, 1e6), st.integers(0, 40))
 def test_a_constant_duration_is_never_slower(seconds: float, times: int) -> None:
     assert measure(history("a", *[seconds] * times)).slower == ()
+
+
+def test_one_long_execution_does_not_make_a_test_slow() -> None:
+    results = [r for r in suite(1.0, 1.0) if r.subject.name != "long"]
+    assert measure(results + history("long", *[1.0] * 9, 99.0)).slow == ()
+
+
+def test_one_long_execution_does_not_hide_a_slower_test() -> None:
+    got = measure(history("a", *[1.0] * 9, 99.0, *[2.0] * 10))
+    assert got.slower == (Slower(subject("a"), 1.0, 2.0, at(19)),)
+
+
+def test_slower_is_compared_only_with_the_ten_before() -> None:
+    got = measure(history("a", *[9.0] * 10, *[1.0] * 10, *[2.0] * 10))
+    assert got.slower == (Slower(subject("a"), 1.0, 2.0, at(29)),)
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        Subject("me/app", "Nightly", "long", "junit"),
+        Subject("me/other", "CI", "long", "junit"),
+    ],
+)
+def test_the_same_artifact_elsewhere_is_another_report(other: Subject) -> None:
+    results = suite(1.0, 9.0) + [
+        replace(r, subject=replace(other, name=r.subject.name)) for r in suite(20.0, 30.0)
+    ]
+    assert [slow.subject for slow in measure(results).slow] == [other, subject("long")]

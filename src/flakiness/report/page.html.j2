@@ -82,9 +82,9 @@ th { color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap
 {% for chart in charts %}
 <figure>
   <h3>{{ chart.what | capitalize }}</h3>
-  <svg viewBox="0 0 {{ width }} {{ height + 40 }}" role="img" aria-label="Failure rate of the {{ chart.what }} by week, up to {{ chart.largest }}">
-    <title>Failure rate of the {{ chart.what }} by week, up to {{ chart.largest }}</title>
-    <text x="0" y="12">{{ chart.largest }}</text>
+  <svg viewBox="0 0 {{ width }} {{ height + 40 }}" role="img" aria-label="{{ chart.name }}">
+    <title>{{ chart.name }}</title>
+    <text x="0" y="12">{{ chart.axis }}</text>
     <line x1="0" y1="18.5" x2="{{ width }}" y2="18.5"/>
     {% set place = width / trend.weeks | length %}
     {% for week in trend.weeks %}

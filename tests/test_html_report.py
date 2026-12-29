@@ -1,8 +1,10 @@
+import re
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from html.parser import HTMLParser
 
 import pytest
+from defusedxml.ElementTree import fromstring
 
 from flakiness.detector import CodeEvidence, Detection, Finding, Kind, Rate, RunEvidence
 from flakiness.models import Subject
@@ -226,3 +228,45 @@ def test_bars_share_the_width_and_do_not_touch() -> None:
     assert 0 <= one.x < one.x + one.width < two.x < two.x + two.width <= 200
     assert one.width == two.width
     assert (one.label, two.label) == ("10.0% (1 of 10)", "20.0% (2 of 10)")
+
+
+def drawn(weeks: tuple[Week, ...]) -> list[tuple[str, str, list[tuple[object, ...]]]]:
+    """Of each chart: its name, its axis, and the title, the bar and the texts of each week."""
+    html = render_html(replace(OVERVIEW, trend=Trend(weeks, TESTS, TESTS, FIRST, LAST)))
+    charts = []
+    for svg in re.findall(r"<svg.*?</svg>", html, re.DOTALL):
+        root = fromstring(svg)
+        groups: list[tuple[object, ...]] = []
+        for group in root.findall("g"):
+            bar = group.find("rect[@class='bar']")
+            place = bar is not None and tuple(float(bar.get(k, "")) for k in ("x", "y", "height"))
+            texts = [text.text for text in group.findall("text")]
+            groups.append((group.findtext("title"), place, texts))
+        assert root.get("aria-label") == root.findtext("title")
+        charts.append((root.get("aria-label", ""), root.findtext("text") or "", groups))
+    return charts
+
+
+def test_each_week_is_drawn_with_its_own_rate() -> None:
+    tests = (Rate(1, 10, 0.1), Rate(0, 10, 0.0), NONE)
+    jobs = (Rate(1, 9, None), Rate(2, 10, 0.2), Rate(1, 10, 0.1))
+    days = (date(2026, 12, 14), date(2026, 12, 21), date(2026, 12, 28))
+    weeks = tuple(Week(*week) for week in zip(days, tests, jobs, strict=True))
+    of_tests, of_jobs = drawn(weeks)
+    assert of_tests[2] == [
+        ("Week of 2026-12-14: 10.0% (1 of 10)", (41.33, 18, 100), ["12-14"]),
+        ("Week of 2026-12-21: 0.0% (0 of 10)", False, ["0"]),
+        ("Week of 2026-12-28: no data", False, ["–", "12-28"]),
+    ]
+    assert of_jobs[2] == [
+        ("Week of 2026-12-14: insufficient data (1 of 9)", False, ["–", "12-14"]),
+        ("Week of 2026-12-21: 20.0% (2 of 10)", (148, 18, 100), []),
+        ("Week of 2026-12-28: 10.0% (1 of 10)", (254.67, 68, 50), ["12-28"]),
+    ]
+
+
+def test_a_chart_with_no_rate_does_not_say_zero() -> None:
+    of_tests, of_jobs = drawn((Week(date(2026, 12, 28), Rate(9, 9, None), NONE),))
+    name = "Failure rate of the {} by week"
+    assert of_tests[:2] == (f"{name.format('tests')}: insufficient data", "insufficient data")
+    assert of_jobs[:2] == (f"{name.format('jobs')}: no data", "no data")

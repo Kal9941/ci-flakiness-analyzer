@@ -49,7 +49,9 @@ class Bar:
 @dataclass(frozen=True, slots=True)
 class Chart:
     what: str
-    largest: str
+    name: str
+    # Above the line of the largest rate.
+    axis: str
     bars: tuple[Bar | None, ...]
 
 
@@ -82,8 +84,15 @@ def render_html(overview: Overview) -> str:
 
 
 def _chart(what: str, rates: Sequence[Rate]) -> Chart:
-    largest = max((rate.value for rate in rates if rate.value is not None), default=0)
-    return Chart(what, percent(largest), bars(rates, CHART_WIDTH, CHART_HEIGHT))
+    name = f"Failure rate of the {what} by week"
+    values = [rate.value for rate in rates if rate.value is not None]
+    if values:
+        axis = percent(max(values))
+        name = f"{name}, up to {axis}"
+    else:
+        axis = "insufficient data" if any(rate.executions for rate in rates) else "no data"
+        name = f"{name}: {axis}"
+    return Chart(what, name, axis, bars(rates, CHART_WIDTH, CHART_HEIGHT))
 
 
 def bars(rates: Sequence[Rate], width: float, height: float) -> tuple[Bar | None, ...]:

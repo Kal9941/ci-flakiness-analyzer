@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![AI Governance](https://img.shields.io/badge/AI%20Governance-ACF-blueviolet?style=for-the-badge)](#-ai-agent-governance-agents)
 
-> **341 tests** · command line · collects runs, jobs and JUnit reports from GitHub Actions, keeps the history in SQLite, finds the tests and jobs that fail and pass on the same code and the tests that are slow, and writes it as text, Markdown or an HTML page; the goal is a visual dashboard for QA. <!-- R-COUNT -->
+> **348 tests** · command line · collects runs, jobs and JUnit reports from GitHub Actions, keeps the history in SQLite, finds the tests and jobs that fail and pass on the same code and the tests that are slow, and writes it as text, Markdown or an HTML page; the goal is a visual dashboard for QA. <!-- R-COUNT -->
 
 **Status: v0.5.** It collects the history of GitHub Actions into a database and reports the flaky tests and jobs with the evidence for each one, the slow tests and the failure rate by week, in the terminal, in Markdown or in one HTML page. The interactive dashboard comes next. What is planned is marked as planned.
 
@@ -106,8 +106,8 @@ Tools: Python 3.13, uv, Typer, httpx, Jinja2 and SQLite; tested with pytest and 
 | `tests/test_config.py` | 23 | values, defaults and mistakes in the configuration file |
 | `tests/test_collector.py` | 23 | second collection, copied jobs, attempts, interruptions, unusable artifacts, renamed repositories |
 | `tests/test_detector.py` | 28 | evidence, what is not evidence, rates, durations, order; 3 properties |
-| `tests/test_speed.py` | 24 | limits of slow and slower, what is left out, order; 3 properties |
-| `tests/test_html_report.py` | 16 | nothing loaded from outside, hostile names, charts, empty states |
+| `tests/test_speed.py` | 29 | limits of slow and slower, what is left out, order; 3 properties |
+| `tests/test_html_report.py` | 18 | nothing loaded from outside, hostile names, charts, empty states |
 | `tests/test_text_report.py` | 15 | slow tests, weeks, percentages, shortened titles |
 | `tests/test_archive.py` | 11 | damaged, encrypted and oversized archives |
 | `tests/test_flaky_report.py` | 10 | the text of each kind of evidence, long lists, empty database |
@@ -116,7 +116,7 @@ Tools: Python 3.13, uv, Typer, httpx, Jinja2 and SQLite; tested with pytest and 
 | `tests/test_markdown_report.py` | 7 | whole text, escaped names, long lists |
 | `tests/test_analyzer.py` | 5 | totals, ranking, order of the input |
 | `tests/test_loader.py` | 5 | subfolders, skipped files, unreadable files and folders |
-| **Total** | **341** | <!-- R-COUNT --> |
+| **Total** | **348** | <!-- R-COUNT --> |
 
 Reports in `tests/fixtures/real/` are excerpts of real runs. Those in `tests/fixtures/synthetic/` are made up, because the excerpts were taken from runs with no failure. No test uses the network: the answers of the API in `tests/fixtures/github/` are recorded, cut to the fields in use.
 
