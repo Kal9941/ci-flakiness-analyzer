@@ -36,7 +36,7 @@
 
 | Session | When (ISO) | Files | Summary |
 |---|---|---|---|
-| | | | |
+| CI Flakiness | 2026-12-28 | `.agents/AGENTS.md`, `.agents/ROADMAP.md` | Two lessons of v0.4 (§1.2.1, §2.3); ready to commit, may go with v0.5. Suggested commit: `docs(agents): record the lessons of v0.4` |
 
 ---
 

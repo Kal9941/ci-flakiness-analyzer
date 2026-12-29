@@ -203,6 +203,7 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 ### 1.2.1 Measurement and diagnostic techniques `[R-DIAG]` (cold)
 - A red test can be red for the wrong reason (a missing import hid the real one) → read the error of the red run; when it is not the missing feature, fix the test and see red again. 2026-12-28, PR #1.
 - An assumption about a library or the system → try it on the real thing: `os.walk` was assumed to skip Windows junctions and turned 5 tests into 320. 2026-12-28, PR #1.
+- A green suite does not prove that a rule is tested → break the rule in a copy of the code and see a test fail: the review of v0.4 found 5 behaviors that no test held. 2026-12-28, PR #5.
 
 ### 1.7 Inspection tools `[R-TOOLS]`
 | Tool | Use |
@@ -213,6 +214,7 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 | Symptom | Probable cause |
 |---|---|
 | `No module named 'click'` | Typer 0.30 no longer depends on Click: import `Result` and `CliRunner` from `typer.testing`. 2026-12-28 |
+| ruff `S608` on a query put together from pieces | write each query in full in `store.py`; never silence the rule. 2026-12-28, PR #5 |
 
 
 <!-- DEV -->
