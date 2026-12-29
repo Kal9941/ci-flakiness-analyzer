@@ -215,6 +215,7 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 | Symptom | Probable cause |
 |---|---|
 | `No module named 'click'` | Typer 0.30 no longer depends on Click: import `Result` and `CliRunner` from `typer.testing`. 2026-12-28 |
+| a test of a usage error (exit 2) is green here and red on GitHub Actions | Typer colors the message there, also inside `--option`: compare with `unstyle(...)` of `tests/test_cli.py`; `GITHUB_ACTIONS=true uv run pytest` shows it here. 2026-12-29, PR #6 |
 | ruff `S608` on a query put together from pieces | write each query in full in `store.py`; never silence the rule. 2026-12-28, PR #5 |
 
 

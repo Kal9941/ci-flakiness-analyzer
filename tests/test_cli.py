@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -425,6 +426,11 @@ def test_special_characters_of_a_title_are_escaped(tmp_path: Path) -> None:
     assert "  1.00s  a\\nb\n" in run("analyze", tmp_path).stdout
 
 
+def unstyle(text: str) -> str:
+    """On GitHub Actions a usage error has colors, also inside the name of an option."""
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
+
+
 def test_report_as_markdown(flaky_db: Path) -> None:
     got = run("report", "--db", flaky_db, "--format", "md")
     assert got.exit_code == 0
@@ -460,7 +466,7 @@ def test_report_never_replaces_its_own_input(
     out = tmp_path / "sub" / ".." / target.name if other_spelling else target
     got = run("report", "--db", flaky_db, "--config", config, "--format", "md", "--out", out)
     assert got.exit_code == 2
-    assert "--out" in got.stderr
+    assert "--out" in unstyle(got.stderr)
     assert target.read_bytes() == before
 
 
@@ -497,4 +503,4 @@ def test_report_as_html(flaky_db: Path, tmp_path: Path) -> None:
 def test_html_needs_a_file(flaky_db: Path) -> None:
     got = run("report", "--db", flaky_db, "--format", "html")
     assert (got.exit_code, got.stdout) == (2, "")
-    assert "--format html needs --out" in got.stderr
+    assert "--format html needs --out" in unstyle(got.stderr)
