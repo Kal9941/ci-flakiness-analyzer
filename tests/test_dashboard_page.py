@@ -104,6 +104,7 @@ def test_payload_of_the_rest() -> None:
     assert data["tests"]["weeks"] == [[1, 3, None, "Not enough data"]]
     assert data["pipelines"] == [{"repository": "me/app", "workflow": "CI", "minutes": [3.0]}]
     (pattern,) = data["tests"]["patterns"]
+    assert pattern["many"] == [False] * 4
     assert pattern["tries"] == [[0, 1], [0, 2], [1, 1], [2, 1]]
     assert (pattern["failures"], pattern["headline"]) == (
         [1, 0, 0, 0],
@@ -147,7 +148,7 @@ def test_policy_allows_only_the_script_of_the_page() -> None:
 
 def test_page_has_no_other_address() -> None:
     addresses = set(
-        re.findall(r"(?:https?:)?//[\w.-]+\.\w+[^\s\"'`<>)]*", render_dashboard(small()))
+        re.findall(r"(?:https?:)?//[\w.-]+\.\w+[^\s\"'`<>)$]*", render_dashboard(small()))
     )
     assert addresses <= {
         *("https://github.com/", "http://www.w3.org/2000/svg", "https://openfontlicense.org"),

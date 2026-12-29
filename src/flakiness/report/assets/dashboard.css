@@ -97,11 +97,14 @@ tr.ch td{background:var(--mayb)}
 .map{width:auto;border-spacing:3px;margin-inline:auto 0}
 .map th,.map td{padding:0;border:0}
 .map th{position:sticky;left:0;background:var(--card);width:220px;min-width:130px;max-width:220px;padding-right:12px;font-weight:500;font-size:14px;line-height:1.2;overflow-wrap:anywhere}
-.map td>*{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:var(--ok);font:800 13px/1 system-ui;text-decoration:none;color:var(--on)}
+.map td>.hidden{position:absolute;width:1px;height:1px}
+.map td>a,.map td>span{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:var(--ok);font:800 13px/1 system-ui;text-decoration:none;color:var(--on)}
 .map .f{background:var(--bad)}
+.map .r{background:var(--may);color:#1b2a2f}
 .map .s{height:6px;background:var(--line)}
 .map .n{background:var(--soft)}
-.map td.e{background:var(--badb);border-radius:6px}
+.map td.many{background:var(--badb);border-radius:6px}
+.map thead .many .c{text-decoration:underline;text-underline-offset:3px}
 .map .c{background:none;color:var(--badt)}
 .legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14.5px;margin:14px 0 0;align-items:center}
 .legend span{display:inline-flex;gap:7px;align-items:center}

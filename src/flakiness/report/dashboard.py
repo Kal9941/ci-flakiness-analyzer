@@ -11,7 +11,7 @@ from typing import Any
 from jinja2 import Environment, PackageLoader, StrictUndefined
 from markupsafe import Markup
 
-from flakiness.dashboard import Dashboard, Item, Pattern
+from flakiness.dashboard import TOGETHER, Dashboard, Item, Pattern
 from flakiness.detector import Rate
 from flakiness.models import Result, Status, StoredRun
 from flakiness.report.flaky import numbered_title, percent
@@ -163,6 +163,7 @@ def _pattern(pattern: Pattern, places: Mapping[int, int]) -> dict[str, Any]:
         "workflow": pattern.workflow,
         "tries": [[places[run], attempt] for run, attempt in pattern.tries],
         "failures": list(pattern.failures),
+        "many": [number >= TOGETHER for number in pattern.failures],
         "headline": pattern.headline,
         "advice": pattern.advice,
     }

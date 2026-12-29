@@ -7,6 +7,7 @@
   const DAY = 24 * 60 * 60 * 1000;
 
   const STRIP = 30;
+  const MAP_ROWS = 30;
   const FIRST_ROWS = 12;
   const MORE_ROWS = 50;
 
@@ -42,6 +43,8 @@
     rows: FIRST_ROWS,
     moreFilters: false,
     pipeline: "",
+    pattern: "",
+    mapRows: MAP_ROWS,
   };
 
   // ---- Elements. Text is always a text node: a name can be anything.
@@ -140,6 +143,7 @@
           "aria-pressed": String(view.kind === kind),
           click: () => {
             Object.assign(view, NO_FILTER, { kind, rows: FIRST_ROWS });
+            Object.assign(view, { pattern: "", mapRows: MAP_ROWS });
             redraw();
           },
         },
@@ -903,6 +907,130 @@
     );
   }
 
+  // ---- Patterns: a row is a test or a job, a column is a try.
+
+  function patterns() {
+    if (!DATA.history.runs) return noRun();
+    const found = DATA[view.kind].patterns;
+    if (!found.length) return [kindButtons(), nothingOfThisKind()];
+    const pattern = found.find((one) => pipelineName(one) === view.pattern) || found[0];
+    const options = found.map(pipelineName).sort().map((name) => [name, name]);
+    const note = (title, text) =>
+      el("div", { class: "card" }, el("h3", {}, title), el("p", { class: "mute" }, text));
+    return [
+      kindButtons(),
+      el(
+        "section",
+        { class: "card hero one" },
+        el(
+          "div",
+          {},
+          el("h1", {}, pattern.headline),
+          el("p", { class: "lead" }, pattern.advice),
+          select("pattern", "Pipeline", options, pipelineName(pattern), (value) =>
+            Object.assign(view, { pattern: value, mapRows: MAP_ROWS }),
+          ),
+        ),
+      ),
+      el("h2", {}, pattern.tries.length === 1 ? "The last try" : `The last ${pattern.tries.length} tries`),
+      map(pattern),
+      el(
+        "div",
+        { class: "two after" },
+        note("A row with many ×", `That ${noun()} is a suspect. Look at it first.`),
+        note(
+          "A column with many ×",
+          "They broke together: suspect the environment, or a real defect.",
+        ),
+      ),
+    ];
+  }
+
+  function map(pattern) {
+    const name = ([place, attempt]) => `${place}.${attempt}`;
+    const wanted = new Set(pattern.tries.map(name));
+    const rows = DATA[view.kind].items
+      .filter((i) => i.repository === pattern.repository && i.workflow === pattern.workflow)
+      .map((item) => {
+        const results = item.results.filter((r) => wanted.has(name(r)));
+        return { item, bad: failures(results), by: new Map(results.map((r) => [name(r), r])) };
+      })
+      .filter(({ by }) => by.size)
+      .sort((a, b) => b.bad - a.bad);
+    const many = (column) => pattern.many[column] && "many";
+    const top = (one, column) => {
+      const number = pattern.failures[column];
+      const text = `${about([...one, "f"]).replace(/failed$/, "")}${number || "none"} failed`;
+      return el(
+        "td",
+        { class: many(column) },
+        el("span", { class: "c", "aria-hidden": "true" }, number ? String(number) : ""),
+        hidden(many(column) ? `${text}, many together` : text),
+      );
+    };
+    const cell = (result, column) => {
+      const letter = result ? result[STATUS] : "n";
+      const text = result ? about(result) : "did not run";
+      return el(
+        "td",
+        { class: many(column) },
+        letter === "f"
+          ? el("a", { class: "f", href: runAddress(result[RUN]), title: text }, "×", hidden(text))
+          : el("span", { class: letter, title: text }, MARKS[letter], hidden(text)),
+      );
+    };
+    const left = rows.length - view.mapRows;
+    const more = () => {
+      const next = view.mapRows;
+      view.mapRows += MORE_ROWS;
+      draw();
+      document.querySelectorAll("#map tbody th a")[next].focus();
+    };
+    return el(
+      "div",
+      { class: "card" },
+      el(
+        "div",
+        { class: "scroll", id: "map-box", tabindex: 0, role: "region", "aria-label": "Results by try" },
+        el(
+          "table",
+          { class: "map", id: "map" },
+          el(
+            "thead",
+            {},
+            el("tr", {}, el("th", { scope: "row" }, "Failures in the try"), pattern.tries.map(top)),
+          ),
+          el(
+            "tbody",
+            {},
+            rows
+              .slice(0, view.mapRows)
+              .map(({ item, by }) =>
+                el(
+                  "tr",
+                  {},
+                  el("th", { scope: "row" }, el("a", { href: address(item) }, item.name)),
+                  pattern.tries.map((one, column) => cell(by.get(name(one)), column)),
+                ),
+              ),
+          ),
+        ),
+      ),
+      left > 0 &&
+        el(
+          "p",
+          { class: "after" },
+          el(
+            "button",
+            { class: "btn", type: "button", click: more },
+            `Show ${Math.min(left, MORE_ROWS)} more`,
+          ),
+          el("span", { class: "mute" }, `${view.mapRows} of ${rows.length.toLocaleString("en")}`),
+        ),
+      legend("The newest on the right.", [...LEGEND, ["n", "did not run"]]),
+    );
+  }
+
   // ---- Addresses.
 
   const lost = () => [
@@ -916,6 +1044,7 @@
   function screen() {
     const name = location.hash.slice(1) || "overview";
     if (name === "overview") return home();
+    if (name === "patterns") return patterns();
     const [, kind, key] = name.match(/^(test|job|run)-([0-9a-f]+)$/) || [];
     if (kind === "run" && PLACES.has(key)) return run(PLACES.get(key));
     if (BY_KEY[kind]?.has(key)) return detail(kind, BY_KEY[kind].get(key));
@@ -923,9 +1052,13 @@
   }
 
   function draw() {
+    const box = document.getElementById("map-box");
+    const fromEnd = box && box.scrollWidth - box.scrollLeft;
     view.moreFilters = document.getElementById("more-filters")?.open ?? view.moreFilters;
     MAIN.replaceChildren(...screen().filter(Boolean));
     document.title = `${MAIN.querySelector("h1").textContent} · CI Flakiness`;
+    const map = document.getElementById("map-box");
+    if (map) map.scrollLeft = map.scrollWidth - (view.mapRows > MAP_ROWS && fromEnd ? fromEnd : 0);
     const here = location.hash || "#overview";
     for (const link of document.querySelectorAll("nav a")) {
       if (link.hash === here) link.setAttribute("aria-current", "page");
