@@ -50,8 +50,11 @@ def _slowest(summary: Summary) -> Iterable[str]:
 
 def title(test: Execution | Subject) -> str:
     # Playwright writes the file path as both the suite and the class.
-    parts = dict.fromkeys((test.suite, test.class_name))
-    text = printable(" > ".join(part for part in (*parts, test.name) if part))
+    parts = [*dict.fromkeys((test.suite, test.class_name)), test.name]
+    if test.suite and test.class_name and test.name == f"{test.suite} {test.class_name}":
+        # Mocha writes the title of the test as the class, and both as the name.
+        parts = [test.suite, test.class_name]
+    text = printable(" > ".join(part for part in parts if part))
     return f"{text} [{printable(test.project)}]" if test.project else text
 
 

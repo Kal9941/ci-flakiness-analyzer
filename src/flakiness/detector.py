@@ -73,7 +73,7 @@ class Detection:
 
 def detect(results: Iterable[Result]) -> Detection:
     by_subject: defaultdict[Subject, list[Result]] = defaultdict(list)
-    for result in _joined(results):
+    for result in joined(results):
         by_subject[result.subject].append(result)
     findings: list[Finding] = []
     failed_only = 0
@@ -86,7 +86,7 @@ def detect(results: Iterable[Result]) -> Detection:
     return Detection(tuple(sorted(findings, key=_order)), len(by_subject), failed_only)
 
 
-def _joined(results: Iterable[Result]) -> list[Result]:
+def joined(results: Iterable[Result]) -> list[Result]:
     """One result per subject and attempt, by time."""
     joined: dict[tuple[Subject, int, int], Result] = {}
     for result in results:
@@ -96,6 +96,9 @@ def _joined(results: Iterable[Result]) -> list[Result]:
             result,
             status=max(result.status, other.status, key=SEVERITY.__getitem__),
             failed_tries=max(result.failed_tries, other.failed_tries),
+            duration=max(
+                (d for d in (result.duration, other.duration) if d is not None), default=None
+            ),
         )
     return sorted(joined.values(), key=lambda r: (r.at, r.run_id, r.attempt))
 
@@ -114,8 +117,8 @@ def _finding(subject: Subject, history: Sequence[Result]) -> Finding | None:
         kind=Kind.CONFIRMED if runs else Kind.PROBABLE,
         runs=runs,
         codes=codes,
-        failures=_rate(failed, len(ran), len(ran)),
-        flips=_rate(flips, len(default), len(default) - 1),
+        failures=rate(failed, len(ran), len(ran)),
+        flips=rate(flips, len(default), len(default) - 1),
     )
 
 
@@ -156,7 +159,7 @@ def _last_failure(group: tuple[object, Sequence[Result]]) -> tuple[datetime, int
     return max(times, default=(datetime.min.replace(tzinfo=UTC), 0))
 
 
-def _rate(count: int, executions: int, possible: int) -> Rate:
+def rate(count: int, executions: int, possible: int) -> Rate:
     value = count / possible if executions >= MIN_EXECUTIONS else None
     return Rate(count, executions, value)
 

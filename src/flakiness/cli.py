@@ -2,6 +2,7 @@
 
 import io
 import sys
+from enum import StrEnum
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, NoReturn
@@ -11,17 +12,32 @@ import typer
 from flakiness.analyzer import summarize
 from flakiness.collector import Progress, Target, collect
 from flakiness.config import ConfigError, read_config, without_ignored
-from flakiness.detector import detect
 from flakiness.github import GitHub, GitHubError, RateLimitError, find_token
 from flakiness.loader import LoadResult, load_folder
-from flakiness.report.flaky import History, render_flaky
+from flakiness.overview import History, overview
+from flakiness.report.html import render_html
+from flakiness.report.markdown import render_markdown
 from flakiness.report.terminal import count, render, skipped_lines, skipped_section
+from flakiness.report.text import render_text
 from flakiness.store import Source, Store, StoreError
 
 Folder = Annotated[Path, typer.Argument(exists=True, file_okay=False, readable=True)]
 Database = Annotated[
     Path, typer.Option("--db", dir_okay=False, help="SQLite file, created if missing.")
 ]
+
+
+class Format(StrEnum):
+    TERMINAL = "terminal"
+    MD = "md"
+    HTML = "html"
+
+
+RENDERERS = {
+    Format.TERMINAL: render_text,
+    Format.MD: render_markdown,
+    Format.HTML: render_html,
+}
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 
@@ -153,8 +169,19 @@ def report(
         Path | None,
         typer.Option(exists=True, dir_okay=False, help="TOML file with the jobs to ignore."),
     ] = None,
+    output_format: Annotated[
+        Format, typer.Option("--format", help="Text, Markdown for a job summary, or a page.")
+    ] = Format.TERMINAL,
+    out: Annotated[
+        Path | None, typer.Option(dir_okay=False, help="File to write, replaced if it exists.")
+    ] = None,
 ) -> None:
-    """Show the flaky tests and jobs of the collected runs, with their evidence."""
+    """Show flaky tests and jobs with their evidence, slow tests and the weekly failure rate."""
+    if output_format is Format.HTML and out is None:
+        # A console can change the characters of the page.
+        raise typer.BadParameter("--format html needs --out", param_hint="--out")
+    if out and any(_same_file(out, used) for used in (db, config) if used):
+        raise typer.BadParameter("it is a file that the report reads", param_hint="--out")
     targets = _targets(config) if config else ()
     try:
         with Store(db) as store:
@@ -163,7 +190,23 @@ def report(
     except StoreError as error:
         _fail(str(error))
     jobs, ignored = without_ignored(jobs, targets)
-    typer.echo(render_flaky(detect(tests), detect(jobs), History(runs, ignored, imported)))
+    text = RENDERERS[output_format](overview(tests, jobs, History(runs, ignored, imported)))
+    if out is None:
+        typer.echo(text)
+        return
+    try:
+        out.write_text(f"{text}\n", encoding="utf-8", newline="\n")
+    except OSError as error:
+        _fail(f"Cannot write {out}: {error.strerror}")
+    typer.echo(f"Report written to {out}")
+
+
+def _same_file(one: Path, other: Path) -> bool:
+    try:
+        return one.samefile(other)
+    except OSError:
+        # It does not exist yet.
+        return False
 
 
 def _targets(config: Path) -> tuple[Target, ...]:

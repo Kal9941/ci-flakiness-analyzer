@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CI Flakiness</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --muted: #666666;
+  --line: #e7e7e7; --axis: #c2c2c2; --bar: #257de0; --link: #1757ac;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --muted: #9c9c9c;
+    --line: #303030; --axis: #474747; --bar: #338ced; --link: #84b9f3;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { margin: 0 0 8px; font-size: 26px; }
+h2 { margin: 40px 0 12px; font-size: 18px; }
+h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+p { margin: 0 0 4px; }
+a { color: var(--link); }
+.muted { color: var(--muted); }
+.tiles, .charts { display: grid; gap: 12px; margin: 20px 0 0; }
+.tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); margin-bottom: 12px; }
+.tiles div, .charts figure, .table { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.tiles div, .charts figure { margin: 0; padding: 12px 14px; }
+.tiles dt { color: var(--muted); font-size: 13px; }
+.tiles dd { margin: 0; font-size: 18px; font-weight: 600; }
+.tiles dd small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
+svg { display: block; overflow: visible; width: 100%; max-width: 480px; height: auto; }
+svg text { fill: var(--muted); font-size: 11px; }
+svg .bar { fill: var(--bar); }
+svg .place { fill: transparent; }
+svg .week:hover .place { fill: var(--line); }
+svg line { stroke: var(--line); }
+svg .axis { stroke: var(--axis); }
+.table { overflow-x: auto; margin-bottom: 8px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+th { color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.number { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.name { min-width: 200px; overflow-wrap: anywhere; }
+.name span, .evidence span { display: block; }
+.evidence { min-width: 200px; }
+.kind { font-weight: 600; }
+.day { white-space: nowrap; }
+.terms dt { font-weight: 600; }
+.terms dd { margin: 0 0 10px; }
+</style>
+</head>
+<body>
+<main>
+<h1>CI Flakiness</h1>
+{% for line in summary %}
+<p>{{ line }}</p>
+{% endfor %}
+{% if overview.history.runs %}
+{% set trend = overview.trend %}
+{% if trend.first and trend.last %}
+<p class="muted">{{ trend.first.strftime("%Y-%m-%d") }} to {{ trend.last.strftime("%Y-%m-%d") }}, UTC</p>
+{% endif %}
+{% set tests, jobs = kinds(overview.tests), kinds(overview.jobs) %}
+<dl class="tiles">
+  <div><dt>Confirmed</dt> <dd>{{ count(tests[0], "test") }}, {{ count(jobs[0], "job") }}</dd></div>
+  <div><dt>Probable</dt> <dd>{{ count(tests[1], "test") }}, {{ count(jobs[1], "job") }}</dd></div>
+  <div><dt>Failure rate of the tests</dt> <dd>{{ rate_text(trend.tests) }}</dd></div>
+  <div><dt>Slower</dt> <dd>{{ count(overview.speed.slower | length, "test") }}</dd></div>
+</dl>
+
+<section>
+{% if trend.weeks %}
+<h2>Failure rate by week</h2>
+<div class="charts">
+{% for chart in charts %}
+<figure>
+  <h3>{{ chart.what | capitalize }}</h3>
+  <svg viewBox="0 0 {{ width }} {{ height + 40 }}" role="img" aria-label="{{ chart.name }}">
+    <title>{{ chart.name }}</title>
+    <text x="0" y="12">{{ chart.axis }}</text>
+    <line x1="0" y1="18.5" x2="{{ width }}" y2="18.5"/>
+    {% set place = width / trend.weeks | length %}
+    {% for week in trend.weeks %}
+    {% set bar = chart.bars[loop.index0] %}
+    {% set middle = (place * loop.index0 + place / 2) | round(2) %}
+    {% set rate = week.tests if chart.what == "tests" else week.jobs %}
+    <g class="week">
+      <title>Week of {{ week.start }}: {{ rate_text(rate) }}</title>
+      <rect class="place" x="{{ (place * loop.index0) | round(2) }}" y="18" width="{{ place | round(2) }}" height="{{ height }}"/>
+      {% if bar and bar.height %}
+      <rect class="bar" x="{{ bar.x }}" y="{{ bar.y + 18 }}" width="{{ bar.width }}" height="{{ bar.height }}" rx="1"/>
+      {% else %}
+      <text x="{{ middle }}" y="{{ height + 14 }}" text-anchor="middle">{{ "0" if bar else "–" }}</text>
+      {% endif %}
+      {% if loop.revindex0 % 2 == 0 %}
+      <text x="{{ middle }}" y="{{ height + 34 }}" text-anchor="middle">{{ week.start.strftime("%m-%d") }}</text>
+      {% endif %}
+    </g>
+    {% endfor %}
+    <line class="axis" x1="0" y1="{{ height + 18.5 }}" x2="{{ width }}" y2="{{ height + 18.5 }}"/>
+  </svg>
+</figure>
+{% endfor %}
+</div>
+<div class="table" tabindex="0" role="region" aria-label="Failure rate by week">
+<table>
+  <thead><tr><th scope="col">Week</th> <th scope="col">Tests</th> <th scope="col">Jobs</th></tr></thead>
+  <tbody>
+  {% for week in trend.weeks %}
+  <tr><td class="day">{{ week.start }}</td> <td>{{ rate_text(week.tests) }}</td> <td>{{ rate_text(week.jobs) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="muted">{{ weeks_note }}. "–" is a week with no data or insufficient data.</p>
+{% else %}
+<h2>Failure rate by week: no data</h2>
+{% endif %}
+</section>
+
+{% macro name(subject) %}
+<td class="name">{{ title(subject) }} <span class="muted">{{ source(subject) }}</span></td>
+{% endmacro %}
+{% for what, column, detection in flaky %}
+<section>
+{% if detection.findings %}
+{% set confirmed, probable = kinds(detection) %}
+<h2>Flaky {{ what }} ({{ confirmed }} confirmed, {{ probable }} probable)</h2>
+<div class="table" tabindex="0" role="region" aria-label="Flaky {{ what }}">
+<table>
+  <thead><tr><th scope="col">{{ column }}</th> <th scope="col">Evidence</th> <th scope="col">Failure rate</th> <th scope="col">Flip rate</th></tr></thead>
+  <tbody>
+  {% for finding in detection.findings %}
+  <tr>
+    {{ name(finding.subject) }}
+    <td class="evidence"><span class="kind">{{ finding.kind }}</span>
+      {% for link in evidence(finding) %}
+      <span>{% if link.url %}<a href="{{ link.url }}">{{ link.text }}</a>{% else %}{{ link.text }}{% endif %}</span>
+      {% endfor %}
+    </td>
+    <td>{{ rate_text(finding.failures) }}</td>
+    <td>{{ flip_text(finding.flips) }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<h2>Flaky {{ what }}: none found</h2>
+{% endif %}
+</section>
+{% endfor %}
+{% if failed_only %}
+<p>{{ failed_only }}</p>
+{% endif %}
+
+<section>
+<h2>{{ slow_headline }}</h2>
+{% if overview.speed.slow %}
+<div class="table" tabindex="0" role="region" aria-label="Slow tests">
+<table>
+  <thead><tr><th scope="col" class="number">Median</th> <th scope="col" class="number">Limit</th> <th scope="col">Test</th> <th scope="col">Last run</th></tr></thead>
+  <tbody>
+  {% for test in overview.speed.slow %}
+  <tr>
+    <td class="number">{{ "%.2f" | format(test.median) }}s</td>
+    <td class="number">{{ "%.2f" | format(test.limit) }}s</td>
+    {{ name(test.subject) }}
+    <td class="day">{{ test.last.strftime("%Y-%m-%d") }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+</section>
+
+<section>
+<h2>{{ slower_headline }}</h2>
+{% if overview.speed.slower %}
+<div class="table" tabindex="0" role="region" aria-label="Slower tests">
+<table>
+  <thead><tr><th scope="col" class="number">Before</th> <th scope="col" class="number">After</th> <th scope="col">Test</th> <th scope="col">Last run</th></tr></thead>
+  <tbody>
+  {% for test in overview.speed.slower %}
+  <tr>
+    <td class="number">{{ "%.2f" | format(test.before) }}s</td>
+    <td class="number">{{ "%.2f" | format(test.after) }}s</td>
+    {{ name(test.subject) }}
+    <td class="day">{{ test.last.strftime("%Y-%m-%d") }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+</section>
+{% endif %}
+
+<section>
+<h2>What the terms mean</h2>
+<dl class="terms">
+  <dt>Confirmed</dt>
+  <dd>Failed and passed across attempts of the same run, or inside one attempt when the report states its failed tries.</dd>
+  <dt>Probable</dt>
+  <dd>Failed and passed on the same code (repository, workflow and git tree) in different runs.</dd>
+  <dt>Failure rate</dt>
+  <dd>Failures ÷ executions that were not skipped or cancelled, on every branch.</dd>
+  <dt>Flip rate</dt>
+  <dd>Result changes between consecutive executions ÷ (executions − 1), on the default branch.</dd>
+  <dt>Slow</dt>
+  <dd>The median of the last 10 executions that passed is above the 95th percentile of its report (the limit), and at least 0.5 s.</dd>
+  <dt>Slower</dt>
+  <dd>The median of the last 10 executions that passed is at least 1.5 times the median of the previous 10, and at least 0.5 s more.</dd>
+  <dt>Insufficient data</dt>
+  <dd>Fewer than 10 executions, or 20 to compare the speed: the evidence is shown, but no rate or ranking.</dd>
+</dl>
+</section>
+</main>
+</body>
+</html>

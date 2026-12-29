@@ -64,11 +64,12 @@ These go to the README word for word: without them "flaky" is not a metric.
 | Flaky, **probable** | failed and passed on the same code in different runs |
 | Flip rate | result changes between consecutive executions ÷ (executions − 1), ordered by time, on the default branch |
 | Failure rate | failures ÷ executions that were not skipped |
-| Slow | the median of the last 10 executions is above the 95th percentile of the suite (call) |
+| Slow | the median of the last 10 executions is above the 95th percentile of the suite, and at least 0.5 s (floor added in v0.5, approved by the operator) |
 | Slower | the median of the last 10 executions is at least 1.5 times the median of the previous 10, and at least 0.5 s more (call) |
 | Insufficient data | fewer than 10 executions (call): the tool shows the evidence, but no rate or ranking |
 
 Rules:
+- Slow and slower (v0.5): only executions that passed and have a duration count, on every branch. The suite is one report (repository, workflow and artifact), and the percentile is taken over the medians of its tests with 10 executions. Slower needs 20 executions.
 - `error` counts as a failure. `skipped` is stored and left out of the rates.
 - A cancelled job is not a failure. A test with a result inside a cancelled run still counts.
 - A pull request run tests the merge with the base branch, so the same tree can hide a change in the base. This is why this evidence is only *probable*.

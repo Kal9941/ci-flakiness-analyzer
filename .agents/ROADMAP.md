@@ -1,10 +1,10 @@
 # ROADMAP.md — Status, Prioritized Backlog and Coordination · ci-flakiness-analyzer
 
-> **Updated:** 2026-12-28 · **How to read:** hot up to `<!-- end-hot -->` — §1 numbers, §2 backlog table (title + 1 line), §3 pointer, §4 multi-session. Cold: §5 body of each item (open with `Grep "#### P1-01"`). Validation and delivery history: `LOGS.md`.
+> **Updated:** 2026-12-29 · **How to read:** hot up to `<!-- end-hot -->` — §1 numbers, §2 backlog table (title + 1 line), §3 pointer, §4 multi-session. Cold: §5 body of each item (open with `Grep "#### P1-01"`). Validation and delivery history: `LOGS.md`.
 
 ## 1. Status
-- **253 tests**, all unit <!-- R-COUNT -->
-- **Resume here:** v0.4.0 released (2026-12-28); next is P1-04 (v0.5): write its plan from design §8 and the notes of §5.
+- **348 tests**, all unit <!-- R-COUNT -->
+- **Resume here:** v0.5.0 released (2026-12-29); next is P1-05 (v0.6): write its plan from design §7 and §8.
 - Active exceptions (disabled, pending validation, intentionally red): none.
 
 ---
@@ -14,7 +14,6 @@
 
 | ID | Item | Summary | Detail |
 |---|---|---|---|
-| P1-04 | v0.5 Report | Markdown and HTML with weekly trend | §5 |
 | P1-05 | v0.6 QA dashboard | filters, grid, test and run pages, heatmap | §5 |
 | P1-06 | v0.7 Always on | daily run, history kept, GitHub Pages | §5 |
 | P2-01 | v0.8 Confidence | intervals, insufficient data, quarantine suggestion | §5 |
@@ -36,7 +35,6 @@
 
 | Session | When (ISO) | Files | Summary |
 |---|---|---|---|
-| | | | |
 
 ---
 
@@ -48,12 +46,9 @@
 ### 🔴 P0 — Infrastructure and stability
 
 ### 🟡 P1 — Pending rules and features
-#### P1-04 v0.5 Report
-- Scope and "done when": design §8, plus `slow` and `slower` of §5.
-- `report` prints text only: add `--format` and `--out`.
-- Mocha titles repeat the suite in the class and in the name: shorten them without changing the identity.
 #### P1-05 v0.6 QA dashboard
-- Scope and "done when": design §8.
+- Scope and "done when": design §7 and §8. The page of v0.5 (`report/page.html.j2`) has no script and refuses any by its policy: filters need a change there.
+- Left out of v0.5 for this release: suite duration, a link text that tells two runs apart.
 #### P1-06 v0.7 Always on
 - Scope and "done when": design §8.
 - The default token of the workflow is enough for the public repositories (tested in PR #4).
@@ -76,6 +71,7 @@
 - Failure messages and the file names inside an artifact: escape control characters before printing, as the titles do since v0.4 (`printable`).
 - `collect` (review of v0.3): a `GITHUB_TOKEN` that is not ASCII ends in a traceback; two collections at once on one database fail with a `UNIQUE` message; a database error in the middle loses the line of that repository.
 - `report` (review of v0.4): warn about an `ignore_jobs` pattern or a repository that matches nothing; mark number 1 of a repeated test name too; print the event of each run in the *probable* evidence; an empty file given as `--db` becomes a database.
+- Report (review of v0.5): "slow" in a report with few tests (2 of 20 at 60 s hide each other; 1.01 s next to 1.00 s is slow): a minimum size, or a line in the README; lists with exactly 10 or 50 rows and the order of "slower" have no test of their limit; row headers in the tables of the page; `$x$`, `:name:` and `@name` in Markdown.
 - A failure with only `type` shows no reason: fall back to `type`.
 - 3,000 nested suites end in a `RecursionError` traceback: report the file as invalid.
 - A report with no test, next to a good one, is counted as read with no note.

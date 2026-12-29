@@ -1,6 +1,6 @@
 [project]
 name = "ci-flakiness-analyzer"
-version = "0.4.0"
+version = "0.5.0"
 description = "Reads test reports of CI runs to find flaky and slow tests"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -9,6 +9,7 @@ authors = [{ name = "Klismam Monteiro" }]
 dependencies = [
     "defusedxml>=0.7.1,<0.8",
     "httpx>=0.29,<0.30",
+    "jinja2>=3.1.6,<4",
     "typer>=0.30,<1",
 ]
 
@@ -51,7 +52,7 @@ extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "RUF"]
-allowed-confusables = ["›"]
+allowed-confusables = ["›", "–"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]

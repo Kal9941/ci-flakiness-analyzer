@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -86,7 +87,7 @@ def test_missing_durations_are_reported(tmp_path: Path) -> None:
 
 def test_version() -> None:
     got = run("--version")
-    assert (got.exit_code, got.stdout) == (0, "0.4.0\n")
+    assert (got.exit_code, got.stdout) == (0, "0.5.0\n")
 
 
 def test_special_names_survive_a_legacy_console(tmp_path: Path) -> None:
@@ -348,6 +349,13 @@ Flaky jobs (1 confirmed, 0 probable)
     failed in attempt 1, passed in attempt 2: {RUNS}/1
     failure rate: insufficient data (1 of 2)
     flip rate: insufficient data (2 executions on the default branch)
+
+Slow tests: insufficient data (no test with 10 executions or more)
+
+Slower tests: insufficient data (no test with 20 executions or more)
+
+Failure rate by week (UTC, from Monday; the last one may be incomplete)
+  2026-12-21  tests: insufficient data (1 of 2)  jobs: insufficient data (1 of 3)
 """
 
 
@@ -379,7 +387,9 @@ def test_flaky_report_leaves_out_the_ignored_jobs(flaky_db: Path, tmp_path: Path
     got = run("report", "--db", flaky_db, "--config", config)
     assert got.exit_code == 0
     assert got.stdout.startswith("1 run: 1 test, 1 job (1 ignored by the configuration)\n")
-    assert got.stdout.endswith("Flaky jobs: none found\n")
+    assert "\n\nFlaky jobs: none found\n\n" in got.stdout
+    # The weekly rate leaves them out too.
+    assert got.stdout.endswith("jobs: insufficient data (0 of 1)\n")
 
 
 def test_flaky_report_of_an_import(tmp_path: Path) -> None:
@@ -414,3 +424,83 @@ def test_special_characters_of_a_title_are_escaped(tmp_path: Path) -> None:
         '<testsuite><testcase name="a&#10;b" time="1"/></testsuite>', encoding="utf-8"
     )
     assert "  1.00s  a\\nb\n" in run("analyze", tmp_path).stdout
+
+
+def unstyle(text: str) -> str:
+    """On GitHub Actions a usage error has colors, also inside the name of an option."""
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
+
+
+def test_report_as_markdown(flaky_db: Path) -> None:
+    got = run("report", "--db", flaky_db, "--format", "md")
+    assert got.exit_code == 0
+    assert got.stdout.startswith("## CI Flakiness\n\n1 run: 1 test, 2 jobs\n")
+    assert got.stdout.endswith("may be incomplete\n")
+
+
+@pytest.mark.parametrize(
+    ("format_name", "first"), [("md", "## CI Flakiness"), ("terminal", "1 run: 1 test, 2 jobs")]
+)
+def test_report_to_a_file(flaky_db: Path, tmp_path: Path, format_name: str, first: str) -> None:
+    out = tmp_path / "r.txt"
+    out.write_text("old " * 9999, encoding="utf-8")
+    got = run("report", "--db", flaky_db, "--format", format_name, "--out", out)
+    assert (got.exit_code, got.stdout) == (0, f"Report written to {out}\n")
+    content = out.read_bytes()
+    assert content.decode().splitlines()[0] == first
+    assert "owner/one · CI · junit" in content.decode()
+    assert b"\r" not in content
+    assert (content.endswith(b"\n"), content.endswith(b"\n\n")) == (True, False)
+
+
+@pytest.mark.parametrize("option", ["--db", "--config"])
+@pytest.mark.parametrize("other_spelling", [False, True])
+def test_report_never_replaces_its_own_input(
+    flaky_db: Path, tmp_path: Path, option: str, other_spelling: bool
+) -> None:
+    config = tmp_path / "f.toml"
+    config.write_text('[[repository]]\nname = "owner/one"', encoding="utf-8")
+    target = {"--db": flaky_db, "--config": config}[option]
+    before = target.read_bytes()
+    (tmp_path / "sub").mkdir()
+    out = tmp_path / "sub" / ".." / target.name if other_spelling else target
+    got = run("report", "--db", flaky_db, "--config", config, "--format", "md", "--out", out)
+    assert got.exit_code == 2
+    assert "--out" in unstyle(got.stderr)
+    assert target.read_bytes() == before
+
+
+def test_report_to_a_folder_that_does_not_exist(flaky_db: Path, tmp_path: Path) -> None:
+    out = tmp_path / "missing" / "r.md"
+    got = run("report", "--db", flaky_db, "--format", "md", "--out", out)
+    assert (got.exit_code, got.stdout) == (1, "")
+    assert got.stderr.startswith(f"Cannot write {out}: ")
+    assert not out.parent.exists()
+
+
+def test_report_with_invalid_options(flaky_db: Path, tmp_path: Path) -> None:
+    assert run("report", "--db", flaky_db, "--out", tmp_path).exit_code == 2
+    assert run("report", "--db", flaky_db, "--format", "pdf").exit_code == 2
+
+
+def test_report_that_fails_keeps_the_old_file(tmp_path: Path) -> None:
+    (tmp_path / "a.db").write_text("<testsuite/>" * 200, encoding="utf-8")
+    out = tmp_path / "r.md"
+    out.write_text("old", encoding="utf-8")
+    assert run("report", "--db", tmp_path / "a.db", "--out", out).exit_code == 1
+    assert out.read_text(encoding="utf-8") == "old"
+
+
+def test_report_as_html(flaky_db: Path, tmp_path: Path) -> None:
+    out = tmp_path / "r.html"
+    got = run("report", "--db", flaky_db, "--format", "html", "--out", out)
+    assert (got.exit_code, got.stdout) == (0, f"Report written to {out}\n")
+    content = out.read_text(encoding="utf-8")
+    assert content.startswith("<!doctype html>")
+    assert "owner/one · CI · junit" in content
+
+
+def test_html_needs_a_file(flaky_db: Path) -> None:
+    got = run("report", "--db", flaky_db, "--format", "html")
+    assert (got.exit_code, got.stdout) == (2, "")
+    assert "--format html needs --out" in unstyle(got.stderr)
