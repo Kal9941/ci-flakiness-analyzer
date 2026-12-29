@@ -70,6 +70,19 @@ class Run:
 
 
 @dataclass(frozen=True, slots=True)
+class StoredRun:
+    """What the history knows about a run, with all its attempts in order."""
+
+    id: int
+    repository: str
+    workflow: str
+    event: str
+    branch: str
+    created_at: datetime
+    attempts: tuple[Attempt, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Job:
     id: int
     attempt: int
@@ -123,5 +136,15 @@ class Result:
     at: datetime
     status: Status
     failed_tries: int = 0
-    # In seconds. A job has none.
+    # In seconds.
     duration: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FailureMessage:
+    """What a test said when it failed."""
+
+    subject: Subject
+    run_id: int
+    attempt: int
+    text: str

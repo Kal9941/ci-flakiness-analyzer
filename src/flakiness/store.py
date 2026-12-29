@@ -14,11 +14,13 @@ from flakiness.models import (
     Artifact,
     ArtifactState,
     Attempt,
+    FailureMessage,
     Job,
     Repository,
     Result,
     Run,
     Status,
+    StoredRun,
     Subject,
 )
 
@@ -291,16 +293,41 @@ class Store:
                 " JOIN runs ON runs.id = run_id WHERE repository = ? ORDER BY run_id, number",
                 (repository,),
             ).fetchall()
-        attempts: dict[int, tuple[Attempt, ...]] = {}
-        for run_id, number, conclusion, started_at, updated_at in found:
-            attempt = Attempt(
-                number,
-                conclusion,
-                datetime.fromisoformat(started_at),
-                datetime.fromisoformat(updated_at),
+        return _attempts(found)
+
+    def runs(self) -> list[StoredRun]:
+        """Every collected run, the oldest first."""
+        with self._errors("cannot be read"):
+            attempts = _attempts(
+                self._db.execute(
+                    "SELECT run_id, number, conclusion, started_at, updated_at FROM attempts"
+                    " ORDER BY run_id, number"
+                ).fetchall()
             )
-            attempts[run_id] = (*attempts.get(run_id, ()), attempt)
-        return attempts
+            found = self._db.execute(
+                "SELECT id, repository, workflow, event, branch, created_at FROM runs"
+            ).fetchall()
+        runs = [
+            StoredRun(
+                *(number, repository, workflow, event, branch),
+                *(datetime.fromisoformat(at), attempts.get(number, ())),
+            )
+            for number, repository, workflow, event, branch, at in found
+        ]
+        return sorted(runs, key=lambda run: (run.created_at, run.id))
+
+    def failure_messages(self) -> list[FailureMessage]:
+        """What the failed tests of the collected reports said."""
+        with self._errors("cannot be read"):
+            found = self._db.execute(
+                "SELECT tests.repository, tests.workflow, tests.name, tests.artifact, suite,"
+                " class_name, project, occurrence, run_id, attempt, message"
+                " FROM executions JOIN tests ON tests.id = test_id"
+                " JOIN reports ON reports.id = report_id"
+                " WHERE status = 'failed' AND message <> '' AND run_id IS NOT NULL"
+                " ORDER BY run_id, attempt, report_id, test_id"
+            ).fetchall()
+        return [FailureMessage(Subject(*row[:8]), *row[8:]) for row in found]
 
     def known_artifacts(self, repository: str) -> set[int]:
         with self._errors("cannot be read"):
@@ -332,14 +359,19 @@ class Store:
             found = self._db.execute(
                 "SELECT runs.repository, workflow, jobs.name, runs.id, number, tree_sha,"
                 " event NOT LIKE 'pull_request%' AND branch = default_branch,"
-                " attempts.started_at, jobs.conclusion"
+                " attempts.started_at, jobs.conclusion, jobs.started_at, completed_at"
                 " FROM jobs"
                 " JOIN attempts ON attempts.run_id = jobs.run_id AND number = jobs.attempt"
                 " JOIN runs ON runs.id = attempts.run_id"
                 " JOIN repositories ON repositories.name = runs.repository"
             ).fetchall()
         return [
-            _result(Subject(*row[:3]), row[3:8], JOB_STATUS.get(row[8], Status.SKIPPED))
+            _result(
+                Subject(*row[:3]),
+                row[3:8],
+                JOB_STATUS.get(row[8], Status.SKIPPED),
+                duration=_seconds(*row[9:]),
+            )
             for row in found
         ]
 
@@ -470,6 +502,26 @@ def _result(
     time = datetime.fromisoformat(at)
     main = bool(on_default_branch)
     return Result(subject, run_id, attempt, tree, main, time, status, failed_tries, duration)
+
+
+def _attempts(rows: Iterable[tuple[int, int, str, str, str]]) -> dict[int, tuple[Attempt, ...]]:
+    """The attempts of each run, in the order of the rows."""
+    attempts: dict[int, tuple[Attempt, ...]] = {}
+    for run_id, number, conclusion, started_at, updated_at in rows:
+        attempt = Attempt(
+            number,
+            conclusion,
+            datetime.fromisoformat(started_at),
+            datetime.fromisoformat(updated_at),
+        )
+        attempts[run_id] = (*attempts.get(run_id, ()), attempt)
+    return attempts
+
+
+def _seconds(start: str, end: str | None) -> float | None:
+    if end is None:
+        return None
+    return (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
 
 
 def _texts(*times: datetime | None) -> tuple[str | None, ...]:
