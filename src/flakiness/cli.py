@@ -15,6 +15,7 @@ from flakiness.config import ConfigError, read_config, without_ignored
 from flakiness.github import GitHub, GitHubError, RateLimitError, find_token
 from flakiness.loader import LoadResult, load_folder
 from flakiness.overview import History, overview
+from flakiness.report.html import render_html
 from flakiness.report.markdown import render_markdown
 from flakiness.report.terminal import count, render, skipped_lines, skipped_section
 from flakiness.report.text import render_text
@@ -29,9 +30,14 @@ Database = Annotated[
 class Format(StrEnum):
     TERMINAL = "terminal"
     MD = "md"
+    HTML = "html"
 
 
-RENDERERS = {Format.TERMINAL: render_text, Format.MD: render_markdown}
+RENDERERS = {
+    Format.TERMINAL: render_text,
+    Format.MD: render_markdown,
+    Format.HTML: render_html,
+}
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 
@@ -164,13 +170,16 @@ def report(
         typer.Option(exists=True, dir_okay=False, help="TOML file with the jobs to ignore."),
     ] = None,
     output_format: Annotated[
-        Format, typer.Option("--format", help="Text, or Markdown for a job summary.")
+        Format, typer.Option("--format", help="Text, Markdown for a job summary, or a page.")
     ] = Format.TERMINAL,
     out: Annotated[
         Path | None, typer.Option(dir_okay=False, help="File to write, replaced if it exists.")
     ] = None,
 ) -> None:
     """Show flaky tests and jobs with their evidence, slow tests and the weekly failure rate."""
+    if output_format is Format.HTML and out is None:
+        # A console can change the characters of the page.
+        raise typer.BadParameter("--format html needs --out", param_hint="--out")
     if out and any(_same_file(out, used) for used in (db, config) if used):
         raise typer.BadParameter("it is a file that the report reads", param_hint="--out")
     targets = _targets(config) if config else ()

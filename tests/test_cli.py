@@ -483,3 +483,18 @@ def test_report_that_fails_keeps_the_old_file(tmp_path: Path) -> None:
     out.write_text("old", encoding="utf-8")
     assert run("report", "--db", tmp_path / "a.db", "--out", out).exit_code == 1
     assert out.read_text(encoding="utf-8") == "old"
+
+
+def test_report_as_html(flaky_db: Path, tmp_path: Path) -> None:
+    out = tmp_path / "r.html"
+    got = run("report", "--db", flaky_db, "--format", "html", "--out", out)
+    assert (got.exit_code, got.stdout) == (0, f"Report written to {out}\n")
+    content = out.read_text(encoding="utf-8")
+    assert content.startswith("<!doctype html>")
+    assert "owner/one · CI · junit" in content
+
+
+def test_html_needs_a_file(flaky_db: Path) -> None:
+    got = run("report", "--db", flaky_db, "--format", "html")
+    assert (got.exit_code, got.stdout) == (2, "")
+    assert "--format html needs --out" in got.stderr
