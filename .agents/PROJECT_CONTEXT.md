@@ -1,6 +1,6 @@
 # PROJECT_CONTEXT.md — Master Architecture and Domain Context · ci-flakiness-analyzer
 
-> **Updated:** 2026-12-28 · Working rules: `AGENTS.md` · Status and backlog: `ROADMAP.md` · History: `LOGS.md`.
+> **Updated:** 2026-12-29 · Working rules: `AGENTS.md` · Status and backlog: `ROADMAP.md` · History: `LOGS.md`.
 > **How to read:** hot up to `<!-- end-hot -->` (§1–§5) plus §10.0 `[HOT]`; the rest is cold, opened on demand through the **Map** below. Numbering preserved.
 
 ## Reading map (on demand)
@@ -21,8 +21,8 @@ Command-line tool that reads the test history of GitHub Actions, stores it in SQ
 
 | Type | Qty | Scope | Notes |
 |---|---|---|---|
-| unit | 253 | `tests/test_*.py` | 2 start a real process, 6 use Hypothesis, none uses the network |
-| **Total** | **253** | | <!-- R-COUNT --> |
+| unit | 341 | `tests/test_*.py` | 2 start a real process, 10 use Hypothesis, none uses the network |
+| **Total** | **341** | | <!-- R-COUNT --> |
 
 > Tests only, every type included. One row per type; with one row per file, add a `Subtotal <type>` row for each type. The Total row is the source of the count (`AGENTS.md` `[R-COUNT]`).
 
@@ -32,8 +32,8 @@ Current state of exceptions (disabled, pending validation): see `ROADMAP.md` §1
 
 ## 2. Technology Stack
 - Python 3.13 · uv · Typer (CLI) · pytest (chosen by the operator)
-- In use: defusedxml, SQLite (standard library, since v0.2), httpx (since v0.3; tests use its `MockTransport`, not respx); Hypothesis, ruff, mypy, pytest-cov.
-- Planned by release: Jinja2; Playwright and axe-core for the dashboard. Each one enters only in the release that needs it (design §10).
+- In use: defusedxml, SQLite (standard library, since v0.2), httpx (since v0.3; tests use its `MockTransport`, not respx), Jinja2 (since v0.5, only for the HTML page); Hypothesis, ruff, mypy, pytest-cov.
+- Planned by release: Playwright and axe-core for the dashboard. Each one enters only in the release that needs it (design §10).
 
 > `[R-STACK]`: read it from the code. No code yet → ask the operator for the language, the main framework and the test tool; never choose for them.
 
@@ -42,7 +42,7 @@ Current state of exceptions (disabled, pending validation): see `ROADMAP.md` §1
 ## 3. Directory Structure
 ```text
 .agents/   project memory (ACF)
-src/flakiness/   parsers/junit.py · models.py · loader.py · archive.py · github.py · collector.py · config.py · store.py · analyzer.py · detector.py · report/terminal.py · report/flaky.py · cli.py
+src/flakiness/   parsers/junit.py · models.py · loader.py · archive.py · github.py · collector.py · config.py · store.py · analyzer.py · detector.py · speed.py · trend.py · overview.py · report/ (terminal · flaky · text · markdown · html.py, page.html.j2) · cli.py
 tests/     test_*.py · fake_github.py (API in memory) · fixtures/real (excerpts of real runs) · fixtures/github (recorded answers) · fixtures/synthetic
 flakiness.toml   the repositories that this project collects
 .github/   CI
@@ -60,7 +60,7 @@ docs/      design and plans
 ## 5. Architecture
 - Today: folder → `loader` → `parsers.junit`, then `analyzer.summarize` → `report.terminal` (`analyze`) or `store.Store.add` (`import`).
 - GitHub: `github` (HTTP only) → `collector` (what is new, attempts, copies) → `archive` → `parsers.junit` → `store`. One transaction per run and per artifact.
-- Detection: `store` (`test_results`, `job_results`) → `detector.detect` → `report.flaky` (`report`). Tests and jobs are the same record, `Result`.
+- Report: `store` (`test_results`, `job_results`) → `overview` (`detector.detect`, `speed.measure`, `trend.weekly`) → one renderer per format (`report`). Shared sentences live in `report.flaky` and `report.text`. Tests and jobs are the same record, `Result`.
 
 ---
 
@@ -74,6 +74,8 @@ docs/      design and plans
 - Results of one attempt are joined first: failed if any failed, else passed if any passed. Two files of one attempt are never evidence.
 - Job: `success` passed; `failure` and `timed_out` failed; any other conclusion is left out.
 - The status of a test is its final result: failed tries before a pass are evidence, but not in the failure rate.
+- Speed: only passed results with a duration, on every branch, compared inside one report (repository, workflow, artifact); slow has a floor of 0.5 s.
+- Mocha writes the title of the test as the class and `<suite> <class>` as the name: only the shown title is shortened, never the identity.
 - The tool suggests a quarantine list; it never changes a test or a CI result.
 
 ## 7. Permissions and Access
@@ -86,7 +88,7 @@ docs/      design and plans
 | test identity | repository, workflow, artifact, suite, project, class, name, occurrence (inside one file). Changing it breaks the history of every test | v0.2 |
 | database, version 2 | adds `repositories` (the GitHub `id` finds a renamed one and moves its history), `runs`, `attempts`, `jobs`, `artifacts` (state `stored`, `expired`, `unusable`); `reports` has `run_id` and `attempt`, both empty in an import | v0.3 |
 | database, version 3 | adds `executions.failed_tries`: tries that failed before the pass, 0 in what was stored before | v0.4 |
-| `flakiness report` | `--db` required and must exist; `--config` optional, only for `ignore_jobs`; always exit 0 when it can read | v0.4 |
+| `flakiness report` | `--db` required and must exist; `--config` optional, only for `ignore_jobs`; `--format terminal\|md\|html`; `--out` replaces the file (UTF-8, `\n`), required by `html`, never the database or the configuration (exit 2); cannot write is exit 1; otherwise exit 0 when it can read | v0.4, v0.5 |
 | `flakiness collect` | `--config` and `--db` required; invalid configuration is exit 2; a repository or a download that fails does not stop the others (exit 1); the rate limit, a refused token or 3 downloads in a row with no answer do | v0.3 |
 | `flakiness.toml` | `[[repository]]`: `name`, `artifacts` (patterns, default `junit*`), `aliases` (old name → name today; part of the test identity), `ignore_jobs` (patterns, default none, since v0.4). Unknown keys are refused | v0.3 |
 | `flakiness import` | `--db` and `--repository` required; `--workflow` and `--artifact` empty by default | v0.2 |
@@ -102,12 +104,17 @@ docs/      design and plans
 |---|---|---|---|---|
 | `tests/test_junit.py` | parser | 32 | XML → executions | — |
 | `tests/test_github.py` | client | 34 | paging, limits, retries, secrets | — |
-| `tests/test_store.py` | database | 43 | import, runs, identity, foreign files | — |
-| `tests/test_cli.py` | command | 35 | printed report, import, collect, report, exit codes | — |
+| `tests/test_store.py` | database | 44 | import, runs, identity, foreign files | — |
+| `tests/test_cli.py` | command | 47 | printed report, import, collect, report, exit codes | — |
 | `tests/test_config.py` | configuration | 23 | values and mistakes | — |
 | `tests/test_collector.py` | collection | 23 | what is new, attempts, copies | — |
-| `tests/test_detector.py` | detection | 24 | evidence, rates, order | — |
-| `tests/test_flaky_report.py` | text | 9 | findings to text | — |
+| `tests/test_detector.py` | detection | 28 | evidence, rates, durations, order | — |
+| `tests/test_speed.py` | speed | 24 | slow and slower | — |
+| `tests/test_trend.py` | trend | 8 | weeks, gaps, totals | — |
+| `tests/test_text_report.py` | whole text | 15 | speed, weeks, percentages, titles | — |
+| `tests/test_markdown_report.py` | Markdown | 7 | tables, escape, limits | — |
+| `tests/test_html_report.py` | page | 16 | no network, escape, charts | — |
+| `tests/test_flaky_report.py` | text | 10 | findings to text | — |
 | `tests/test_archive.py` | zip | 11 | damaged and oversized archives | — |
 | `tests/test_formats.py` | samples | 9 | 8 test tools | — |
 | `tests/test_analyzer.py` | summary | 5 | totals, ranking, order | — |
@@ -117,14 +124,19 @@ docs/      design and plans
 | # | Location | Name | What it does/validates |
 |---|---|---|---|
 | 1 | `tests/test_junit.py` | 14 functions, 32 cases | statuses, stated retries, unusable times (9), error of a whole suite, namespace, message limit, nested suites, invalid files (4), 2 real excerpts, Playwright project and occurrence, time of the report (8), hash |
-| 2 | `tests/test_cli.py` | 35 functions | import (9), report (6: text, ignored jobs, import, missing file, configuration, foreign file), escaped title, collect (7: text, configuration, token, rate limit, missing repository, foreign file), project in the title, full text, `--slowest`, exit codes 0, 1 and 2, legacy console in a real process |
+| 2 | `tests/test_cli.py` | 43 functions, 47 cases | import (9), report (18: text, ignored jobs, import, missing file, configuration, foreign file, Markdown, HTML, `--out` (7), invalid options, old file kept), escaped title, collect (7: text, configuration, token, rate limit, missing repository, foreign file), project in the title, full text, `--slowest`, exit codes 0, 1 and 2, legacy console in a real process |
 | 3 | `tests/test_analyzer.py` | 5 functions | ranking without skipped or untimed tests; order property (Hypothesis) |
 | 4 | `tests/test_loader.py` | 5 functions | Windows junctions, relative names, any case of `.xml`, unreadable file and folder |
-| 5 | `tests/test_store.py` | 33 functions, 43 cases | upgrade from versions 1 and 2, results of jobs (6) and tests, default branch (4), attempts and artifacts (7), killed import (real process), locked file, migrations (2), import twice, two runs, other source (3), interrupted import, not a database, newer version, order and repetition (Hypothesis) |
+| 5 | `tests/test_store.py` | 34 functions, 44 cases | durations, upgrade from versions 1 and 2, results of jobs (6) and tests, default branch (4), attempts and artifacts (7), killed import (real process), locked file, migrations (2), import twice, two runs, other source (3), interrupted import, not a database, newer version, order and repetition (Hypothesis) |
 | 6 | `tests/test_formats.py` | 2 functions, 9 cases | first identity of each tool; no data of the machine in the excerpts |
 | 7 | `tests/test_archive.py` | 6 functions, 11 cases | order, file that is not JUnit, limits per file and in total, damaged archives (6), nothing written to the disk |
 | 8 | `tests/test_github.py` | 18 functions, 34 cases | recorded answers, pages, runs left out, rate limit (5), refusals (4), three tries (6), expired and oversized download, token only on the API host, errors without secrets (3), unexpected answers (4), token sources (3) |
 | 9 | `tests/test_collector.py` | 20 functions, 23 cases | second collection, copies (real case), attempt by time (Hypothesis), new attempt, re-run during the collection, interruption, expired, unusable, alias, patterns, name of the API, renamed repository (2), failed downloads (6), archive larger than it said |
 | 10 | `tests/test_config.py` | 4 functions, 23 cases | values with and without byte order mark, mistakes (19), no job to ignore, the file of this repository |
-| 11 | `tests/test_detector.py` | 16 functions, 24 cases | attempts (3), skip in another file (2), order by the last failure, stated retries, same code (3), no evidence (6), rates (3), order, nothing; properties (3, Hypothesis): order and repetition, never failed, range of the rates |
-| 12 | `tests/test_flaky_report.py` | 9 functions | whole text, retries, long evidence, many runs, every attempt, repeated test, nothing found, no run, name with a line break |
+| 11 | `tests/test_detector.py` | 17 functions, 28 cases | longest duration (4), attempts (3), skip in another file (2), order by the last failure, stated retries, same code (3), no evidence (6), rates (3), order, nothing; properties (3, Hypothesis): order and repetition, never failed, range of the rates |
+| 12 | `tests/test_flaky_report.py` | 10 functions | whole text, address of a run, retries, long evidence, many runs, every attempt, repeated test, nothing found, no run, name with a line break |
+| 13 | `tests/test_speed.py` | 14 functions, 24 cases | limit per report, floor (4), 10 and 20 executions, last ten, slower (7), only what passed (2), no duration, order; properties (3, Hypothesis) |
+| 14 | `tests/test_trend.py` | 8 functions | Monday in UTC, empty weeks, last 12, ten executions, two files, skipped, nothing; property (Hypothesis) |
+| 15 | `tests/test_text_report.py` | 8 functions, 15 cases | whole text, nothing found, too few executions, long lists, no result, no run, percentages (5), Mocha titles (4) |
+| 16 | `tests/test_markdown_report.py` | 7 functions | whole text, escape, hostile name, both medians, long lists, no run, no result |
+| 17 | `tests/test_html_report.py` | 11 functions, 16 cases | nothing loaded, document, whole report, charts, hostile names, every row, no run, nothing found, same bytes, bars (7) |

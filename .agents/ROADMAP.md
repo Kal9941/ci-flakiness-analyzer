@@ -1,10 +1,10 @@
 # ROADMAP.md — Status, Prioritized Backlog and Coordination · ci-flakiness-analyzer
 
-> **Updated:** 2026-12-28 · **How to read:** hot up to `<!-- end-hot -->` — §1 numbers, §2 backlog table (title + 1 line), §3 pointer, §4 multi-session. Cold: §5 body of each item (open with `Grep "#### P1-01"`). Validation and delivery history: `LOGS.md`.
+> **Updated:** 2026-12-29 · **How to read:** hot up to `<!-- end-hot -->` — §1 numbers, §2 backlog table (title + 1 line), §3 pointer, §4 multi-session. Cold: §5 body of each item (open with `Grep "#### P1-01"`). Validation and delivery history: `LOGS.md`.
 
 ## 1. Status
-- **253 tests**, all unit <!-- R-COUNT -->
-- **Resume here:** v0.4.0 released (2026-12-28); next is P1-04 (v0.5): write its plan from design §8 and the notes of §5.
+- **341 tests**, all unit <!-- R-COUNT -->
+- **Resume here:** v0.5.0 released (2026-12-29); next is P1-05 (v0.6): write its plan from design §7 and §8.
 - Active exceptions (disabled, pending validation, intentionally red): none.
 
 ---
@@ -14,7 +14,6 @@
 
 | ID | Item | Summary | Detail |
 |---|---|---|---|
-| P1-04 | v0.5 Report | Markdown and HTML with weekly trend | §5 |
 | P1-05 | v0.6 QA dashboard | filters, grid, test and run pages, heatmap | §5 |
 | P1-06 | v0.7 Always on | daily run, history kept, GitHub Pages | §5 |
 | P2-01 | v0.8 Confidence | intervals, insufficient data, quarantine suggestion | §5 |
@@ -36,7 +35,6 @@
 
 | Session | When (ISO) | Files | Summary |
 |---|---|---|---|
-| CI Flakiness | 2026-12-28 | `.agents/AGENTS.md`, `.agents/ROADMAP.md` | Two lessons of v0.4 (§1.2.1, §2.3); ready to commit, may go with v0.5. Suggested commit: `docs(agents): record the lessons of v0.4` |
 
 ---
 
@@ -48,12 +46,9 @@
 ### 🔴 P0 — Infrastructure and stability
 
 ### 🟡 P1 — Pending rules and features
-#### P1-04 v0.5 Report
-- Scope and "done when": design §8, plus `slow` and `slower` of §5.
-- `report` prints text only: add `--format` and `--out`.
-- Mocha titles repeat the suite in the class and in the name: shorten them without changing the identity.
 #### P1-05 v0.6 QA dashboard
-- Scope and "done when": design §8.
+- Scope and "done when": design §7 and §8. The page of v0.5 (`report/page.html.j2`) has no script and refuses any by its policy: filters need a change there.
+- Left out of v0.5 for this release: suite duration, a link text that tells two runs apart.
 #### P1-06 v0.7 Always on
 - Scope and "done when": design §8.
 - The default token of the workflow is enough for the public repositories (tested in PR #4).

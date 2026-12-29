@@ -34,14 +34,14 @@ a { color: var(--link); }
 .tiles dt { color: var(--muted); font-size: 13px; }
 .tiles dd { margin: 0; font-size: 18px; font-weight: 600; }
 .tiles dd small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
-svg { display: block; width: 100%; max-width: 480px; height: auto; }
+svg { display: block; overflow: visible; width: 100%; max-width: 480px; height: auto; }
 svg text { fill: var(--muted); font-size: 11px; }
 svg .bar { fill: var(--bar); }
 svg .place { fill: transparent; }
 svg .week:hover .place { fill: var(--line); }
 svg line { stroke: var(--line); }
 svg .axis { stroke: var(--axis); }
-.table { overflow-x: auto; }
+.table { overflow-x: auto; margin-bottom: 8px; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 tr:last-child td { border-bottom: 0; }

@@ -1,6 +1,6 @@
 # AGENTS.md — Agent Operating Rules · ci-flakiness-analyzer
 
-> **Updated:** 2026-12-28 · **ACF template:** v2.12.0, DEV profile (see the framework's `CHANGELOG.md` before upgrading) · **Stable anchors:** `[R-*]` = rule, `[F-*]` = flow — cite the anchor, never "item N". · **Always-check list:** §0 `[R-CHECK]`.
+> **Updated:** 2026-12-29 · **ACF template:** v2.12.0, DEV profile (see the framework's `CHANGELOG.md` before upgrading) · **Stable anchors:** `[R-*]` = rule, `[F-*]` = flow — cite the anchor, never "item N". · **Always-check list:** §0 `[R-CHECK]`.
 > **One home per fact:** rules and lessons → this file · system, contracts and inventory → `PROJECT_CONTEXT.md` · status and backlog → `ROADMAP.md` · what already happened → `LOGS.md`.
 > **How to read:** hot up to `<!-- end-hot -->` (the `init-project-context` skill reads only that); the rest is cold, opened on demand through the **Map** below. Section numbering is preserved on both sides.
 
@@ -203,6 +203,7 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 ### 1.2.1 Measurement and diagnostic techniques `[R-DIAG]` (cold)
 - A red test can be red for the wrong reason (a missing import hid the real one) → read the error of the red run; when it is not the missing feature, fix the test and see red again. 2026-12-28, PR #1.
 - An assumption about a library or the system → try it on the real thing: `os.walk` was assumed to skip Windows junctions and turned 5 tests into 320. 2026-12-28, PR #1.
+- Headless Edge follows the theme of the system → to see the other one, change the media query in a copy of the page. 2026-12-29, PR #6.
 - A green suite does not prove that a rule is tested → break the rule in a copy of the code and see a test fail: the review of v0.4 found 5 behaviors that no test held. 2026-12-28, PR #5.
 
 ### 1.7 Inspection tools `[R-TOOLS]`
@@ -223,6 +224,8 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 |---|---|---|
 | Folder walk | leave out junctions with `os.path.isjunction`, and use `onerror` of `os.walk` | it enters junctions, which can loop, and ignores folders without permission in silence (2026-12-28, PR #1) |
 | Printed text | plain `typer.echo`, never Rich markup; streams with `errors="replace"` | markup removes `[body0]` from a test name, and a legacy Windows console stops at `✓` (2026-12-28, PR #1) |
+| Percentages | `percent` in `report.flaky`, never `:.1%` alone | 4 failures in 63,568 became `0.0%` (2026-12-29, PR #6) |
+| Percentile limits | give them a floor in seconds | the 95th percentile always finds a test: 42 of 101 took less than 0.5 s (2026-12-29, PR #6) |
 | Durations | only `1,234.5` loses its commas; any other comma is "no duration" | `0,123` became 123 seconds (2026-12-28, PR #1) |
 | SQLite | open the file read-write even to check it | a read-only connection cannot undo a killed import and calls a good database foreign (2026-12-28, review of v0.2) |
 | SQLite | turn `foreign_keys` on after the migrations, with `foreign_key_check` before the commit | a table that others refer to cannot be rebuilt with it on, and it does not change inside a transaction |
