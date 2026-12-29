@@ -9,7 +9,7 @@ button,select,input{font:inherit;color:inherit}
 .top{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;padding-block:16px}
 .logo{display:flex;gap:10px;align-items:center;font-weight:800;font-size:19px;text-decoration:none;margin-right:auto}
 .pills{display:flex;background:var(--soft);border-radius:99px;padding:4px}
-.pills a,.pills button{border:0;background:none;border-radius:99px;min-height:40px;padding:0 18px;font-weight:600;text-decoration:none;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--mute)}
+.pills a,.pills button{border:0;background:none;border-radius:99px;min-height:44px;padding:0 18px;font-weight:600;text-decoration:none;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--mute)}
 .pills [aria-current],.pills [aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:var(--sh)}
 main{padding-bottom:64px}
 main:focus{outline:0}
@@ -144,3 +144,6 @@ h1.long{margin-top:14px;font-size:clamp(26px,4vw,38px)}
 .card label{display:grid;gap:4px;font-size:14.5px;color:var(--mute)}
 [role=status]{width:100%;margin:0}
 footer p{margin:0;max-width:none}
+.logo,details.more summary{min-height:44px}
+details.more summary{line-height:28px}
+@media(forced-colors:active){.strip i:not(.n),.all a,.bars i,.legend i,.map td>a,.map td>span:not(.c,.n,.hidden){border:1px solid CanvasText}}
