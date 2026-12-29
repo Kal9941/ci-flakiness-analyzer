@@ -423,3 +423,63 @@ def test_special_characters_of_a_title_are_escaped(tmp_path: Path) -> None:
         '<testsuite><testcase name="a&#10;b" time="1"/></testsuite>', encoding="utf-8"
     )
     assert "  1.00s  a\\nb\n" in run("analyze", tmp_path).stdout
+
+
+def test_report_as_markdown(flaky_db: Path) -> None:
+    got = run("report", "--db", flaky_db, "--format", "md")
+    assert got.exit_code == 0
+    assert got.stdout.startswith("## CI Flakiness\n\n1 run: 1 test, 2 jobs\n")
+    assert got.stdout.endswith("may be incomplete\n")
+
+
+@pytest.mark.parametrize(
+    ("format_name", "first"), [("md", "## CI Flakiness"), ("terminal", "1 run: 1 test, 2 jobs")]
+)
+def test_report_to_a_file(flaky_db: Path, tmp_path: Path, format_name: str, first: str) -> None:
+    out = tmp_path / "r.txt"
+    out.write_text("old " * 9999, encoding="utf-8")
+    got = run("report", "--db", flaky_db, "--format", format_name, "--out", out)
+    assert (got.exit_code, got.stdout) == (0, f"Report written to {out}\n")
+    content = out.read_bytes()
+    assert content.decode().splitlines()[0] == first
+    assert "owner/one · CI · junit" in content.decode()
+    assert b"\r" not in content
+    assert (content.endswith(b"\n"), content.endswith(b"\n\n")) == (True, False)
+
+
+@pytest.mark.parametrize("option", ["--db", "--config"])
+@pytest.mark.parametrize("other_spelling", [False, True])
+def test_report_never_replaces_its_own_input(
+    flaky_db: Path, tmp_path: Path, option: str, other_spelling: bool
+) -> None:
+    config = tmp_path / "f.toml"
+    config.write_text('[[repository]]\nname = "owner/one"', encoding="utf-8")
+    target = {"--db": flaky_db, "--config": config}[option]
+    before = target.read_bytes()
+    (tmp_path / "sub").mkdir()
+    out = tmp_path / "sub" / ".." / target.name if other_spelling else target
+    got = run("report", "--db", flaky_db, "--config", config, "--format", "md", "--out", out)
+    assert got.exit_code == 2
+    assert "--out" in got.stderr
+    assert target.read_bytes() == before
+
+
+def test_report_to_a_folder_that_does_not_exist(flaky_db: Path, tmp_path: Path) -> None:
+    out = tmp_path / "missing" / "r.md"
+    got = run("report", "--db", flaky_db, "--format", "md", "--out", out)
+    assert (got.exit_code, got.stdout) == (1, "")
+    assert got.stderr.startswith(f"Cannot write {out}: ")
+    assert not out.parent.exists()
+
+
+def test_report_with_invalid_options(flaky_db: Path, tmp_path: Path) -> None:
+    assert run("report", "--db", flaky_db, "--out", tmp_path).exit_code == 2
+    assert run("report", "--db", flaky_db, "--format", "pdf").exit_code == 2
+
+
+def test_report_that_fails_keeps_the_old_file(tmp_path: Path) -> None:
+    (tmp_path / "a.db").write_text("<testsuite/>" * 200, encoding="utf-8")
+    out = tmp_path / "r.md"
+    out.write_text("old", encoding="utf-8")
+    assert run("report", "--db", tmp_path / "a.db", "--out", out).exit_code == 1
+    assert out.read_text(encoding="utf-8") == "old"
