@@ -504,3 +504,59 @@ def test_html_needs_a_file(flaky_db: Path) -> None:
     got = run("report", "--db", flaky_db, "--format", "html")
     assert (got.exit_code, got.stdout) == (2, "")
     assert "--format html needs --out" in unstyle(got.stderr)
+
+
+def test_dashboard(flaky_db: Path, tmp_path: Path) -> None:
+    out = tmp_path / "d.html"
+    out.write_text("old " * 9999, encoding="utf-8")
+    got = run("dashboard", "--db", flaky_db, "--out", out)
+    assert (got.exit_code, got.stdout) == (0, f"Dashboard written to {out}\n")
+    content = out.read_bytes()
+    assert content.startswith(b"<!doctype html>")
+    assert content.endswith(b"</html>\n")
+    assert b"\r" not in content
+    assert b'"name":"lint"' in content
+
+
+def test_dashboard_leaves_out_the_ignored_jobs(flaky_db: Path, tmp_path: Path) -> None:
+    config = tmp_path / "f.toml"
+    config.write_text('[[repository]]\nname = "owner/one"\nignore_jobs = ["li*"]', encoding="utf-8")
+    out = tmp_path / "d.html"
+    assert run("dashboard", "--db", flaky_db, "--config", config, "--out", out).exit_code == 0
+    content = out.read_text(encoding="utf-8")
+    assert '"name":"lint"' not in content
+    assert '"ignored":1' in content
+
+
+def test_dashboard_needs_a_file(flaky_db: Path) -> None:
+    got = run("dashboard", "--db", flaky_db)
+    assert got.exit_code == 2
+    assert "--out" in unstyle(got.stderr)
+
+
+@pytest.mark.parametrize("option", ["--db", "--config"])
+def test_dashboard_never_replaces_its_own_input(
+    flaky_db: Path, tmp_path: Path, option: str
+) -> None:
+    config = tmp_path / "f.toml"
+    config.write_text('[[repository]]\nname = "owner/one"', encoding="utf-8")
+    target = {"--db": flaky_db, "--config": config}[option]
+    before = target.read_bytes()
+    got = run("dashboard", "--db", flaky_db, "--config", config, "--out", target)
+    assert got.exit_code == 2
+    assert "it is a file that this command reads" in unstyle(got.stderr)
+    assert target.read_bytes() == before
+
+
+def test_dashboard_to_a_folder_that_does_not_exist(flaky_db: Path, tmp_path: Path) -> None:
+    out = tmp_path / "missing" / "d.html"
+    got = run("dashboard", "--db", flaky_db, "--out", out)
+    assert (got.exit_code, got.stdout) == (1, "")
+    assert got.stderr.startswith(f"Cannot write {out}: ")
+
+
+def test_dashboard_of_another_file(tmp_path: Path) -> None:
+    (tmp_path / "a.db").write_text("<testsuite/>" * 200, encoding="utf-8")
+    got = run("dashboard", "--db", tmp_path / "a.db", "--out", tmp_path / "d.html")
+    assert (got.exit_code, got.stdout) == (1, "")
+    assert not (tmp_path / "d.html").exists()
