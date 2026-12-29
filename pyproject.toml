@@ -18,11 +18,14 @@ flakiness = "flakiness.cli:app"
 
 [dependency-groups]
 dev = [
+    "axe-playwright-python>=0.1.10,<0.2",
     "hypothesis>=6",
     "mypy>=2.5",
+    "playwright>=1.66,<2",
     "pre-commit>=4",
     "pytest>=9",
     "pytest-cov>=7",
+    "pytest-playwright>=0.10,<0.11",
     "ruff>=0.17",
     "types-defusedxml",
 ]
@@ -36,9 +39,17 @@ packages = ["src/flakiness"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--strict-markers"
-filterwarnings = ["error"]
-markers = ["wip: under development, never committed"]
+# The browser tests need Chromium: "uv run pytest -m browser".
+addopts = "--strict-markers -m 'not browser'"
+filterwarnings = [
+    "error",
+    # In pytest-playwright 0.10.0, not here.
+    "ignore:Session-scoped fixtures defined as instance methods:pytest.PytestRemovedIn10Warning",
+]
+markers = [
+    "wip: under development, never committed",
+    "browser: opens the dashboard in Chromium",
+]
 
 [tool.coverage.run]
 branch = true
