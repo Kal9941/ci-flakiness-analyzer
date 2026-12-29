@@ -117,8 +117,8 @@ def _finding(subject: Subject, history: Sequence[Result]) -> Finding | None:
         kind=Kind.CONFIRMED if runs else Kind.PROBABLE,
         runs=runs,
         codes=codes,
-        failures=_rate(failed, len(ran), len(ran)),
-        flips=_rate(flips, len(default), len(default) - 1),
+        failures=rate(failed, len(ran), len(ran)),
+        flips=rate(flips, len(default), len(default) - 1),
     )
 
 
@@ -159,7 +159,7 @@ def _last_failure(group: tuple[object, Sequence[Result]]) -> tuple[datetime, int
     return max(times, default=(datetime.min.replace(tzinfo=UTC), 0))
 
 
-def _rate(count: int, executions: int, possible: int) -> Rate:
+def rate(count: int, executions: int, possible: int) -> Rate:
     value = count / possible if executions >= MIN_EXECUTIONS else None
     return Rate(count, executions, value)
 
