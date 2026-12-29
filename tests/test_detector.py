@@ -6,7 +6,16 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from flakiness.detector import CodeEvidence, Detection, Finding, Kind, Rate, RunEvidence, detect
+from flakiness.detector import (
+    CodeEvidence,
+    Detection,
+    Finding,
+    Kind,
+    Rate,
+    RunEvidence,
+    detect,
+    joined,
+)
 from flakiness.models import Result, Status, Subject
 
 TEST = Subject("me/app", "CI", "pays")
@@ -185,3 +194,14 @@ def test_rates_stay_between_zero_and_one(results: list[Result]) -> None:
         for rate in (finding.failures, finding.flips):
             assert (rate.value is None) == (rate.executions < 10)
             assert rate.value is None or 0 <= rate.value <= 1
+
+
+@pytest.mark.parametrize(
+    ("durations", "longest"),
+    [((1.0, None, 2.0), 2.0), ((2.0, 1.0, None), 2.0), ((None, None), None), ((0.0, None), 0.0)],
+)
+def test_joined_results_keep_the_longest_duration(
+    durations: tuple[float | None, ...], longest: float | None
+) -> None:
+    (got,) = joined(replace(result(1, "P"), duration=duration) for duration in durations)
+    assert got.duration == longest

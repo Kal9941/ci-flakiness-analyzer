@@ -527,3 +527,11 @@ def test_result_on_the_default_branch(
         store.add_artifact(artifact(1), source(1), ArtifactState.STORED, "", [one_test("1")])
         (job,), (test,) = store.job_results(), store.test_results()
     assert (job.on_default_branch, test.on_default_branch) == (expected, expected)
+
+
+def test_test_results_know_their_duration(tmp_path: Path) -> None:
+    report = loaded('<testsuite><testcase name="a" time="1.5"/><testcase name="b"/></testsuite>')
+    with with_run(tmp_path / "a.db") as store:
+        store.add_artifact(artifact(1), source(1), ArtifactState.STORED, "", [report])
+        assert {r.subject.name: r.duration for r in store.test_results()} == {"a": 1.5, "b": None}
+        assert {r.duration for r in store.job_results()} == {None}

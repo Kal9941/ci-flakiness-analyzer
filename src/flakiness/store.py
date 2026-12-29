@@ -318,17 +318,14 @@ class Store:
                 "SELECT tests.repository, tests.workflow, tests.name, tests.artifact, suite,"
                 " class_name, project, occurrence, runs.id, number, tree_sha,"
                 " event NOT LIKE 'pull_request%' AND branch = default_branch,"
-                " attempts.started_at, status, failed_tries"
+                " attempts.started_at, status, failed_tries, duration"
                 " FROM executions JOIN tests ON tests.id = test_id"
                 " JOIN reports ON reports.id = report_id"
                 " JOIN attempts ON attempts.run_id = reports.run_id AND number = reports.attempt"
                 " JOIN runs ON runs.id = attempts.run_id"
                 " JOIN repositories ON repositories.name = runs.repository"
             ).fetchall()
-        return [
-            _result(Subject(*row[:8]), row[8:13], Status(row[13]), failed_tries=row[14])
-            for row in found
-        ]
+        return [_result(Subject(*row[:8]), row[8:13], Status(row[13]), *row[14:]) for row in found]
 
     def job_results(self) -> list[Result]:
         with self._errors("cannot be read"):
@@ -467,12 +464,12 @@ def _result(
     run: tuple[int, int, str, int, str],
     status: Status,
     failed_tries: int = 0,
+    duration: float | None = None,
 ) -> Result:
     run_id, attempt, tree, on_default_branch, at = run
     time = datetime.fromisoformat(at)
-    return Result(
-        subject, run_id, attempt, tree, bool(on_default_branch), time, status, failed_tries
-    )
+    main = bool(on_default_branch)
+    return Result(subject, run_id, attempt, tree, main, time, status, failed_tries, duration)
 
 
 def _texts(*times: datetime | None) -> tuple[str | None, ...]:

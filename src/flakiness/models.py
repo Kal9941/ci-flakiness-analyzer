@@ -123,3 +123,5 @@ class Result:
     at: datetime
     status: Status
     failed_tries: int = 0
+    # In seconds. A job has none.
+    duration: float | None = None
