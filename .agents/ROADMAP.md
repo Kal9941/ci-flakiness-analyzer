@@ -3,8 +3,8 @@
 > **Updated:** 2026-12-29 · **How to read:** hot up to `<!-- end-hot -->` — §1 numbers, §2 backlog table (title + 1 line), §3 pointer, §4 multi-session. Cold: §5 body of each item (open with `Grep "#### P1-01"`). Validation and delivery history: `LOGS.md`.
 
 ## 1. Status
-- **348 tests**, all unit <!-- R-COUNT -->
-- **Resume here:** v0.5.0 released (2026-12-29); next is P1-05 (v0.6): write its plan from design §7 and §8.
+- **498 tests** <!-- R-COUNT -->
+- **Resume here:** v0.6.0 delivered (2026-12-29); next is P1-06 (v0.7): write its plan from design §8 and its body in §5.
 - Active exceptions (disabled, pending validation, intentionally red): none.
 
 ---
@@ -14,7 +14,6 @@
 
 | ID | Item | Summary | Detail |
 |---|---|---|---|
-| P1-05 | v0.6 QA dashboard | filters, grid, test and run pages, heatmap | §5 |
 | P1-06 | v0.7 Always on | daily run, history kept, GitHub Pages | §5 |
 | P2-01 | v0.8 Confidence | intervals, insufficient data, quarantine suggestion | §5 |
 | P2-02 | v1.0 Proof | simulator, precision and recall, real results | §5 |
@@ -46,11 +45,9 @@
 ### 🔴 P0 — Infrastructure and stability
 
 ### 🟡 P1 — Pending rules and features
-#### P1-05 v0.6 QA dashboard
-- Scope and "done when": design §7 and §8. The page of v0.5 (`report/page.html.j2`) has no script and refuses any by its policy: filters need a change there.
-- Left out of v0.5 for this release: suite duration, a link text that tells two runs apart.
 #### P1-06 v0.7 Always on
 - Scope and "done when": design §8.
+- Before the dashboard is public: review what the failure messages show (they are printed as the tests wrote them) and whether every repository in it is public.
 - The default token of the workflow is enough for the public repositories (tested in PR #4).
 - The first JUnit artifacts expire on 2027-03-21: collect before that, by hand until this release exists. The local database is `flakiness.db`, out of git.
 

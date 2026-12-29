@@ -5,9 +5,11 @@
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![AI Governance](https://img.shields.io/badge/AI%20Governance-ACF-blueviolet?style=for-the-badge)](#-ai-agent-governance-agents)
 
-> **348 tests** · command line · collects runs, jobs and JUnit reports from GitHub Actions, keeps the history in SQLite, finds the tests and jobs that fail and pass on the same code and the tests that are slow, and writes it as text, Markdown or an HTML page; the goal is a visual dashboard for QA. <!-- R-COUNT -->
+> **498 tests** · command line and a page that works offline · collects runs, jobs and JUnit reports from GitHub Actions, keeps the history in SQLite, finds the tests and jobs that fail and pass on the same code and the tests that are slow, and shows it in a dashboard for QA, as text, Markdown or HTML. <!-- R-COUNT -->
 
-**Status: v0.5.** It collects the history of GitHub Actions into a database and reports the flaky tests and jobs with the evidence for each one, the slow tests and the failure rate by week, in the terminal, in Markdown or in one HTML page. The interactive dashboard comes next. What is planned is marked as planned.
+**Status: v0.6.** It collects the history of GitHub Actions into a database and writes a dashboard for QA: what needs a look, why, what it said when it failed, and whether one test or the whole environment broke. The same findings also come as a report in the terminal, in Markdown or in HTML. What is planned is marked as planned.
+
+![Home of the dashboard, with made-up data: three jobs need a look, each with its last 30 results and the reason](docs/images/dashboard.png)
 
 ---
 
@@ -19,7 +21,8 @@
 | **Finds flaky tests and jobs** | a test or job that failed and passed in the same run is *confirmed*; on the same content in different runs, *probable* | 628 runs of 10 repositories: 1 flaky test and 9 flaky jobs (7 confirmed, 2 probable), the same as a separate SQL query. Of the 9 runs that failed first and passed last, 8 are listed; the other is a job ignored by the configuration (2026-12-28) |
 | **States no rate from little data** | under 10 executions it says "insufficient data" | the load test of one repository failed 9 of 41 times, but its flip rate is not shown: it ran only 8 times on the default branch |
 | **Finds slow tests** | the median of the last 10 executions against the other tests of the same report, and against the 10 before | 1,976 tests with enough executions: 59 slow, the same as a separate script, and 1 of 1,197 slower (4.87 s to 7.45 s) (2026-12-29) |
-| **One page, no network** | HTML with its style and charts inside, no script; a security policy in the page refuses anything from outside | the real history is a file of 40 KB; opened from disk with no network, in light, dark and 360 px (2026-12-29) |
+| **From a failure to its cause** | one page with four connected screens: home, test or job, run, patterns | the real history (4,661 tests, 131 jobs) is a file of 3.4 MB that opens in 0.3 s and answers a search in 30 ms; its counts and 21 maps are the same as in a separate script (2026-12-29) |
+| **One page, no network** | style, font, data and script inside the file; a security policy in the page refuses anything from outside and any other script | 93 browser tests, all from disk: axe-core with no serious problem in light and dark, 360 px, keyboard only |
 | **Collects only what is new** | each run, attempt, job and artifact is stored once, on its own; an interrupted collection continues from there | 10 repositories: 625 runs, 541 artifacts, 69,022 results. The second collection downloaded no artifact and found the one run that ended in between. Reading the lists of the 10 repositories takes 44 requests (2026-12-28) |
 | **Puts each report in its attempt** | by the time the artifact was created; copied jobs are dropped by name and start time | 541 of 541 artifacts inside the time of their attempt; the test that failed and then passed in one real Cypress run is stored with both results |
 | **Knows the same test in the next run** | identity by repository, workflow, artifact, suite, browser, class, name and position | two consecutive real runs of Playwright, pytest and Cypress: 1,018 results, 509 tests, and the second run added no new test (2026-12-28) |
@@ -51,6 +54,8 @@ What each term means:
 | **Slower** | the median of the last 10 executions that passed is at least 1.5 times the median of the previous 10, and at least 0.5 s more |
 | **Insufficient data** | fewer than 10 executions, or 20 to compare the speed: the evidence is shown, but no rate or ranking |
 
+The dashboard uses plainer words: *Flaky* is confirmed, *Maybe flaky* is probable, *Failed only* failed with nothing that shows flakiness, *Not enough data* is insufficient data, and a *try* is an attempt.
+
 The tool only **suggests** tests for quarantine. It never changes a test or a CI result.
 
 ---
@@ -64,6 +69,8 @@ The tool only **suggests** tests for quarantine. It never changes a test or a CI
 | [`detector.py`](src/flakiness/detector.py) | what counts as evidence of flakiness, and the rates; pure functions |
 | [`speed.py`](src/flakiness/speed.py) | what is slow and what got slower; pure functions |
 | [`trend.py`](src/flakiness/trend.py) | the failure rate of each week, with the empty weeks in their place |
+| [`dashboard.py`](src/flakiness/dashboard.py) | the state of each test and job, the reason in words, and what a pattern means; pure functions |
+| [`report/assets/dashboard.js`](src/flakiness/report/assets/dashboard.js) | filters and draws what `dashboard.py` decided; data enters the page only as text |
 | [`report/`](src/flakiness/report) | one function per format; [`page.html.j2`](src/flakiness/report/page.html.j2) is the page |
 | [`analyzer.py`](src/flakiness/analyzer.py) | the totals of one folder, as pure functions |
 | [`collector.py`](src/flakiness/collector.py) | what is new, which attempt a report belongs to, which jobs are copies |
@@ -71,13 +78,14 @@ The tool only **suggests** tests for quarantine. It never changes a test or a CI
 | [`archive.py`](src/flakiness/archive.py) | a zip read in memory, with limits on what it can expand to |
 | [`store.py`](src/flakiness/store.py) | schema, migrations and the all-or-nothing writes; the only file with SQL |
 | [`cli.py`](src/flakiness/cli.py) | arguments and exit codes, no rules |
+| [`tests/browser/`](tests/browser) | the page in a real browser: screens, keyboard, axe-core, 360 px |
 | [`test_detector.py`](tests/test_detector.py) | each rule of the definition, plus properties: what never failed is never flaky |
 
 ---
 
 ## 🏗️ Architecture
 
-Three paths work today: GitHub to SQLite (`collect`), SQLite to the report in three formats (`report`), and a local folder to the terminal (`analyze`) or to SQLite (`import`). The interactive dashboard is planned.
+Three paths work today: GitHub to SQLite (`collect`), SQLite to the dashboard (`dashboard`) or to the report in three formats (`report`), and a local folder to the terminal (`analyze`) or to SQLite (`import`).
 
 ```mermaid
 graph LR
@@ -88,10 +96,10 @@ graph LR
     P --> S
     S --> A["Detector, speed, trend"]
     A --> T["Terminal and Markdown"]
-    A --> D["HTML page"]
+    A --> D["Dashboard and HTML page"]
 ```
 
-Tools: Python 3.13, uv, Typer, httpx, Jinja2 and SQLite; tested with pytest and Hypothesis. Planned: Playwright for the tests of the dashboard. The [full design](docs/superpowers/specs/2026-12-28-ci-flakiness-analyzer-design.md) has the rules, the alternatives that were rejected and the known risks.
+Tools: Python 3.13, uv, Typer, httpx, Jinja2 and SQLite; tested with pytest, Hypothesis, Playwright and axe-core. The [full design](docs/superpowers/specs/2026-12-28-ci-flakiness-analyzer-design.md) has the rules, the alternatives that were rejected and the known risks; the dashboard has [its own](docs/superpowers/specs/2026-12-29-v0.6-dashboard-design.md).
 
 ---
 
@@ -101,12 +109,19 @@ Tools: Python 3.13, uv, Typer, httpx, Jinja2 and SQLite; tested with pytest and 
 | :--- | ---: | :--- |
 | `tests/test_junit.py` | 32 | statuses, retries, durations, times, identity, broken suites, invalid files |
 | `tests/test_github.py` | 34 | real answers of the API, paging, rate limit, retries, expired files, what an error may show |
-| `tests/test_store.py` | 44 | repeated imports, history of tests and jobs, attempts, killed and interrupted writes, files of other programs, migrations |
-| `tests/test_cli.py` | 47 | the printed reports, the report in a file, the import, the collection, exit codes, special characters |
+| `tests/test_store.py` | 48 | repeated imports, history of tests and jobs, attempts, killed and interrupted writes, files of other programs, migrations |
+| `tests/test_cli.py` | 54 | the printed reports, the report in a file, the import, the collection, exit codes, special characters |
 | `tests/test_config.py` | 23 | values, defaults and mistakes in the configuration file |
 | `tests/test_collector.py` | 23 | second collection, copied jobs, attempts, interruptions, unusable artifacts, renamed repositories |
 | `tests/test_detector.py` | 28 | evidence, what is not evidence, rates, durations, order; 3 properties |
 | `tests/test_speed.py` | 29 | limits of slow and slower, what is left out, order; 3 properties |
+| `tests/browser/test_access.py` | 43 | axe-core on each screen, 360 px, 44 px controls, keyboard, reduced motion, forced colors |
+| `tests/test_dashboard.py` | 37 | states, reasons, messages, patterns, durations of the pipelines |
+| `tests/browser/test_home.py` | 21 | filters, search, period, empty states, hostile names, no script allowed |
+| `tests/browser/test_detail.py` | 12 | evidence, results, messages, time, the same test in other browsers |
+| `tests/browser/test_run.py` | 9 | what changed between tries, links to GitHub, going back |
+| `tests/browser/test_patterns.py` | 8 | the map, failures per try, long lists, scroll |
+| `tests/test_dashboard_page.py` | 9 | data of the page, escape, security policy, same bytes |
 | `tests/test_html_report.py` | 18 | nothing loaded from outside, hostile names, charts, empty states |
 | `tests/test_text_report.py` | 15 | slow tests, weeks, percentages, shortened titles |
 | `tests/test_archive.py` | 11 | damaged, encrypted and oversized archives |
@@ -116,7 +131,7 @@ Tools: Python 3.13, uv, Typer, httpx, Jinja2 and SQLite; tested with pytest and 
 | `tests/test_markdown_report.py` | 7 | whole text, escaped names, long lists |
 | `tests/test_analyzer.py` | 5 | totals, ranking, order of the input |
 | `tests/test_loader.py` | 5 | subfolders, skipped files, unreadable files and folders |
-| **Total** | **348** | <!-- R-COUNT --> |
+| **Total** | **498** | <!-- R-COUNT --> |
 
 Reports in `tests/fixtures/real/` are excerpts of real runs. Those in `tests/fixtures/synthetic/` are made up, because the excerpts were taken from runs with no failure. No test uses the network: the answers of the API in `tests/fixtures/github/` are recorded, cut to the fields in use.
 
@@ -233,14 +248,35 @@ Failure rate by week (UTC, from Monday; the last one may be incomplete)
   2026-12-28  tests: 0.0% (0 of 6050)    jobs: 0.0% (0 of 70)
 ```
 
-The same report as a page that opens from disk, or as Markdown:
+### Look into it in the dashboard
+
+```bash
+uv run flakiness dashboard --db flakiness.db --config flakiness.toml --out dashboard.html
+```
+
+```text
+Dashboard written to dashboard.html
+```
+
+Open the file in a browser: it needs no server and no network, only the links to GitHub do.
+
+- **Home** says how many jobs or tests need a look and starts with the worst. Search and filters are below.
+- **A test or a job** shows the evidence, every result, what it said when it failed, how long it takes and the same test in other browsers.
+- **A run** puts its tries side by side, and first what changed between them.
+- **Patterns** is a map of tests or jobs by try: a row of failures points to one test, a column to the environment.
+
+The address of each screen can be kept: `dashboard.html#run-51143418549` opens that run. The page shows failure messages as the tests wrote them: **read them before you publish the file**.
+
+### Write a report
+
+The report of the section above as a page that opens from disk, or as Markdown:
 
 ```bash
 uv run flakiness report --db flakiness.db --config flakiness.toml --format html --out report.html
 uv run flakiness report --db flakiness.db --config flakiness.toml --format md --out report.md
 ```
 
-`--out` replaces the file, and refuses the database and the configuration that the report reads. The page always needs it. In a workflow on Linux, `flakiness report ... --format md >> "$GITHUB_STEP_SUMMARY"` shows the report in the run. The terminal and Markdown list 10 tests per speed list, and Markdown 50 flaky tests or jobs; the page lists all.
+`--out` replaces the file, and refuses the database and the configuration that the command reads, also in `dashboard`. The page always needs it. In a workflow on Linux, `flakiness report ... --format md >> "$GITHUB_STEP_SUMMARY"` shows the report in the run. The terminal and Markdown list 10 tests per speed list, and Markdown 50 flaky tests or jobs; the page lists all.
 
 `--config` is only for `ignore_jobs`. Ignored jobs are counted in the first line, so nothing disappears in silence.
 
@@ -250,7 +286,13 @@ A flaky job does not always have a flaky test: in 6 of the 11 runs where a job f
 
 `0` done, `1` something could not be read, collected or stored, `2` invalid usage. Failed or flaky tests do not change the exit code.
 
-Run the tests with `uv run pytest`.
+### Run the tests
+
+```bash
+uv run pytest                            # everything but the browser
+uv run playwright install chromium       # once
+uv run pytest -m browser                 # the dashboard in Chromium
+```
 
 ### Limitations
 
@@ -265,12 +307,13 @@ Run the tests with `uv run pytest`.
 - Slow is relative to the other tests of the same report. The speed also depends on the machine: a slower runner looks like a slower test.
 - A test that was renamed or deleted stays in the speed lists; the day of its last run tells.
 - The weekly rate puts all repositories together. Its bars are relative to the worst week: read the number above them.
-- Imported reports have no run, so `report` leaves them out and says how many.
+- Imported reports have no run, so `report` and `dashboard` leave them out and say how many.
+- The dashboard is one file with the whole history: it grows with it (3.4 MB for 72,797 results). Each failure message is cut at 2,000 characters.
 - A test that is renamed or moved starts a new history.
 - Tests with the same name in one file are told apart only by their order: when the order changes, two of them can look flaky.
 - A failure that has a name only when it fails, such as `(whole suite)` or a Mocha `"before each" hook`, is never compared with a pass. It is counted as "never seen passing"; the flaky job usually shows it.
 - `ignore_jobs`: a pattern that matches no job gives no warning, and `[` has to be written `[[]`.
-- Opening a database of an older version upgrades it, also with `report`; the older version cannot open it anymore.
+- Opening a database of an older version upgrades it, also with `report` and `dashboard`; the older version cannot open it anymore.
 - The browser is known only in Playwright reports. For the other tools, give each browser its own `--artifact`.
 - Only the Playwright `id` in the first line of the report tells that it is from Playwright: a tool that rewrites the file may lose it.
 - A suite that breaks outside its tests counts as one failure, named `(whole suite)`.
@@ -281,7 +324,7 @@ Run the tests with `uv run pytest`.
 
 ## 🔄 CI/CD
 
-[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and on `main`, on Linux and Windows: ruff, mypy `--strict`, pytest with at least 90% coverage of lines and branches, and the docs lint. On pull requests it also checks the commit messages and lists existing tests that were changed. The JUnit report is kept for 90 days, so that the tool can read its own history.
+[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and on `main`, on Linux and Windows: ruff, mypy `--strict`, pytest with at least 90% coverage of lines and branches, and the docs lint. The dashboard is tested in Chromium on Linux. On pull requests it also checks the commit messages and lists existing tests that were changed. The JUnit reports are kept for 90 days, so that the tool can read its own history.
 
 ---
 
@@ -309,7 +352,7 @@ Session skills in `.agents/skills/`: `init-project-context`, `update-context`, `
 | Intermediate | **v0.3** ✅ | Collector: runs, attempts, jobs and reports from the GitHub API |
 | Intermediate | **v0.4** ✅ | Detection: confirmed and probable flaky tests and jobs, flip and failure rates |
 | Advanced | **v0.5** ✅ | Report: Markdown and HTML, weekly trend, slow tests |
-| Advanced | **v0.6** | QA dashboard: filters, execution grid, page per test and per run, heatmap |
+| Advanced | **v0.6** ✅ | QA dashboard: filters, execution grid, page per test and per run, heatmap |
 | Advanced | **v0.7** | Always on: daily run over the repositories, history kept, GitHub Pages |
 | Complex | **v0.8** | Confidence: intervals, insufficient data, quarantine suggestions with reasons |
 | Complex | **v1.0** | Proof: a simulator with known flaky tests, precision and recall, real results published |

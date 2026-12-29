@@ -115,6 +115,7 @@ Operational discipline checklist, valid for **every** turn.
 
 ### 1.3 Execution `[R-RUN]`
 - `uv run pytest <path>::<test>` for one test; the full suite as the final `[R-GATES]` run.
+- The dashboard: `uv run pytest -m browser` (once: `uv run playwright install chromium`). Plain `pytest` leaves these tests out.
 - Never edit the operator's configuration files (`.env`); pass flags on the command line.
 
 ### 1.4 Multi-session `[R-MULTI]`
@@ -205,6 +206,7 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 - An assumption about a library or the system → try it on the real thing: `os.walk` was assumed to skip Windows junctions and turned 5 tests into 320. 2026-12-28, PR #1.
 - Headless Edge follows the theme of the system → to see the other one, change the media query in a copy of the page. 2026-12-29, PR #6.
 - A green suite does not prove that a rule is tested → break the rule in a copy of the code and see a test fail: the review of v0.4 found 5 behaviors that no test held. 2026-12-28, PR #5.
+- A green browser suite does not prove the look → open the page with real data: a CSS rule had painted every failure green, and only the picture showed it. 2026-12-29, v0.6.
 
 ### 1.7 Inspection tools `[R-TOOLS]`
 | Tool | Use |
@@ -216,6 +218,7 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 |---|---|
 | `No module named 'click'` | Typer 0.30 no longer depends on Click: import `Result` and `CliRunner` from `typer.testing`. 2026-12-28 |
 | a test of a usage error (exit 2) is green here and red on GitHub Actions | Typer colors the message there, also inside `--option`: compare with `unstyle(...)` of `tests/test_cli.py`; `GITHUB_ACTIONS=true uv run pytest` shows it here. 2026-12-29, PR #6 |
+| a Playwright test reads the old screen after a click | the screen changes after `hashchange`: use `expect(...)`, which waits, never `inner_text()` in an `assert`. 2026-12-29, v0.6 |
 | ruff `S608` on a query put together from pieces | write each query in full in `store.py`; never silence the rule. 2026-12-28, PR #5 |
 
 
@@ -230,6 +233,7 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 | Durations | only `1,234.5` loses its commas; any other comma is "no duration" | `0,123` became 123 seconds (2026-12-28, PR #1) |
 | SQLite | open the file read-write even to check it | a read-only connection cannot undo a killed import and calls a good database foreign (2026-12-28, review of v0.2) |
 | SQLite | turn `foreign_keys` on after the migrations, with `foreign_key_check` before the commit | a table that others refer to cannot be rebuilt with it on, and it does not change inside a transaction |
+| CSS `:not(.x)` | it adds the weight of a class: prefer plain selectors for a base style | the base color won over the color of each status (2026-12-29, v0.6) |
 <!-- /DEV -->
 
 ## 4. System heuristics `[R-UI]`
@@ -246,6 +250,7 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 - Real failures are rare (4 in 69,022 results), and pgTAP ones have no time or duration: failure cases need synthetic fixtures. 2026-12-28.
 
 ## 5. Reports, runner and diagnostics `[R-ERR]`
+- Screenshots of the page, in this project: always made-up data (`tests/browser/history.py`) in what is committed `[R-README]`.
 - CI uploads `junit-<os>` (JUnit of this project, 90 days)
 
 ---
