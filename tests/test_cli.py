@@ -348,6 +348,13 @@ Flaky jobs (1 confirmed, 0 probable)
     failed in attempt 1, passed in attempt 2: {RUNS}/1
     failure rate: insufficient data (1 of 2)
     flip rate: insufficient data (2 executions on the default branch)
+
+Slow tests: insufficient data (no test with 10 executions or more)
+
+Slower tests: insufficient data (no test with 20 executions or more)
+
+Failure rate by week (UTC, from Monday; the last one may be incomplete)
+  2026-12-21  tests: insufficient data (1 of 2)  jobs: insufficient data (1 of 3)
 """
 
 
@@ -379,7 +386,9 @@ def test_flaky_report_leaves_out_the_ignored_jobs(flaky_db: Path, tmp_path: Path
     got = run("report", "--db", flaky_db, "--config", config)
     assert got.exit_code == 0
     assert got.stdout.startswith("1 run: 1 test, 1 job (1 ignored by the configuration)\n")
-    assert got.stdout.endswith("Flaky jobs: none found\n")
+    assert "\n\nFlaky jobs: none found\n\n" in got.stdout
+    # The weekly rate leaves them out too.
+    assert got.stdout.endswith("jobs: insufficient data (0 of 1)\n")
 
 
 def test_flaky_report_of_an_import(tmp_path: Path) -> None:

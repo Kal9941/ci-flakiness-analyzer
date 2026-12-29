@@ -1,6 +1,7 @@
 from flakiness.detector import CodeEvidence, Detection, Finding, Kind, Rate, RunEvidence
 from flakiness.models import Subject
-from flakiness.report.flaky import History, render_flaky
+from flakiness.overview import History
+from flakiness.report.flaky import render_flaky
 
 TEST = Subject("me/app", "CI", "pays", "junit-ui", "checkout", "cart", "firefox")
 JOB = Subject("me/app", "CI", "UI tests")
@@ -113,3 +114,10 @@ def test_a_name_cannot_imitate_a_line_of_the_report() -> None:
 def test_every_attempt_is_named() -> None:
     lines = rendered(finding(runs=(RunEvidence(5, (1,), (2, 3, 4, 5), 0),)))
     assert any("passed in attempts 2, 3, 4, 5: " in line for line in lines)
+
+
+def test_the_address_of_a_run_cannot_be_broken_by_a_name() -> None:
+    lines = rendered(finding(Subject('me/a "b>', "CI", "n"), (RunEvidence(5, (1,), (2,), 0),)))
+    assert any(
+        line.endswith(": https://github.com/me/a%20%22b%3E/actions/runs/5") for line in lines
+    )

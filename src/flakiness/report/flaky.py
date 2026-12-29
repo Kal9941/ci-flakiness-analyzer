@@ -2,8 +2,11 @@
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from urllib.parse import quote
 
 from flakiness.detector import CodeEvidence, Detection, Finding, Kind, Rate, RunEvidence
+from flakiness.models import Subject
+from flakiness.overview import History
 from flakiness.report.terminal import count, printable, title
 
 # Lines of evidence of each kind in one finding.
@@ -13,25 +16,21 @@ MAX_RUNS = 3
 
 
 @dataclass(frozen=True, slots=True)
-class History:
-    """What was read, and what was left out."""
-
-    runs: int
-    ignored_jobs: int = 0
-    imported_reports: int = 0
+class Link:
+    text: str
+    url: str | None
 
 
 def render_flaky(tests: Detection, jobs: Detection, history: History) -> str:
-    sections = [list(_summary(tests, jobs, history))]
+    sections = [list(summary(tests, jobs, history))]
     if history.runs:
         sections += [list(_findings("tests", tests)), list(_findings("jobs", jobs))]
-    if tests.failed_only or jobs.failed_only:
-        failed = f"{count(tests.failed_only, 'test')}, {count(jobs.failed_only, 'job')}"
-        sections.append([f"Failed, and never seen passing on the same code: {failed}"])
+    if failed := failed_only(tests, jobs):
+        sections.append([failed])
     return "\n\n".join("\n".join(lines) for lines in sections)
 
 
-def _summary(tests: Detection, jobs: Detection, history: History) -> Iterator[str]:
+def summary(tests: Detection, jobs: Detection, history: History) -> Iterator[str]:
     if history.runs:
         read = f"{count(tests.subjects, 'test')}, {count(jobs.subjects, 'job')}"
         ignored = history.ignored_jobs
@@ -44,42 +43,64 @@ def _summary(tests: Detection, jobs: Detection, history: History) -> Iterator[st
         yield f"{count(imported, 'imported report')} left out: {verb}"
 
 
+def failed_only(tests: Detection, jobs: Detection) -> str:
+    if not tests.failed_only and not jobs.failed_only:
+        return ""
+    failed = f"{count(tests.failed_only, 'test')}, {count(jobs.failed_only, 'job')}"
+    return f"Failed, and never seen passing on the same code: {failed}"
+
+
+def kinds(detection: Detection) -> tuple[int, int]:
+    """How many are confirmed and how many are probable."""
+    confirmed = sum(f.kind is Kind.CONFIRMED for f in detection.findings)
+    return confirmed, len(detection.findings) - confirmed
+
+
 def _findings(what: str, detection: Detection) -> Iterator[str]:
     if not detection.findings:
         yield f"Flaky {what}: none found"
         return
-    confirmed = sum(f.kind is Kind.CONFIRMED for f in detection.findings)
-    probable = len(detection.findings) - confirmed
+    confirmed, probable = kinds(detection)
     yield f"Flaky {what} ({confirmed} confirmed, {probable} probable)"
     for finding in detection.findings:
         yield from _finding(finding)
 
 
 def _finding(finding: Finding) -> Iterator[str]:
-    subject = finding.subject
-    source = (subject.repository, subject.workflow, subject.artifact)
-    yield f"  {finding.kind}  {printable(' · '.join(part for part in source if part))}"
+    yield f"  {finding.kind}  {source(finding.subject)}"
+    yield f"    {numbered_title(finding.subject)}"
+    for link in evidence(finding):
+        yield f"    {link.text}: {link.url}" if link.url else f"    {link.text}"
+    colon = ":" if finding.failures.value is None else ""
+    yield f"    failure rate{colon} {rate_text(finding.failures)}"
+    colon = ":" if finding.flips.value is None else ""
+    yield f"    flip rate{colon} {flip_text(finding.flips)}"
+
+
+def source(subject: Subject) -> str:
+    """Where a test or a job comes from."""
+    parts = (subject.repository, subject.workflow, subject.artifact)
+    return printable(" · ".join(part for part in parts if part))
+
+
+def numbered_title(subject: Subject) -> str:
     number = f" (number {subject.occurrence} with this name)" if subject.occurrence > 1 else ""
-    yield f"    {title(subject)}{number}"
-    runs_url = f"https://github.com/{printable(subject.repository)}/actions/runs"
-    yield from _newest([f"{_run_text(run)}: {runs_url}/{run.run_id}" for run in finding.runs])
+    return f"{title(subject)}{number}"
+
+
+def evidence(finding: Finding) -> Iterator[Link]:
+    """In words, the newest first, with the address of the run that failed."""
+    runs = f"https://github.com/{quote(finding.subject.repository)}/actions/runs"
+    yield from _newest([Link(_run_text(run), f"{runs}/{run.run_id}") for run in finding.runs])
     yield from _newest(
-        [f"{_code_text(code)}: {runs_url}/{code.failed[-1]}" for code in finding.codes]
+        [Link(_code_text(code), f"{runs}/{code.failed[-1]}") for code in finding.codes]
     )
-    yield f"    failure rate{_rate(finding.failures)}"
-    executions = f"{count(finding.flips.executions, 'execution')} on the default branch"
-    if finding.flips.value is None:
-        yield f"    flip rate: insufficient data ({executions})"
-    else:
-        changes = count(finding.flips.count, "change")
-        yield f"    flip rate {finding.flips.value:.1%} ({changes} in {executions})"
 
 
-def _newest(evidence: Sequence[str]) -> Iterator[str]:
-    for text in evidence[: -MAX_EVIDENCE - 1 : -1]:
-        yield f"    {text}"
-    if len(evidence) > MAX_EVIDENCE:
-        yield f"    and {len(evidence) - MAX_EVIDENCE} more"
+def _newest(links: Sequence[Link]) -> Iterator[Link]:
+    yield from links[: -MAX_EVIDENCE - 1 : -1]
+    if len(links) > MAX_EVIDENCE:
+        yield Link(f"and {len(links) - MAX_EVIDENCE} more", None)
 
 
 def _run_text(run: RunEvidence) -> str:
@@ -106,8 +127,23 @@ def _runs(ids: Sequence[int]) -> str:
     return f"{'run' if len(ids) == 1 else 'runs'} {shown}{more}"
 
 
-def _rate(rate: Rate) -> str:
-    counted = f"({rate.count} of {rate.executions})"
-    if rate.value is None:
-        return f": insufficient data {counted}"
-    return f" {rate.value:.1%} {counted}"
+def rate_text(rate: Rate) -> str:
+    if not rate.executions:
+        return "no data"
+    value = "insufficient data" if rate.value is None else percent(rate.value)
+    return f"{value} ({rate.count} of {rate.executions})"
+
+
+def flip_text(flips: Rate) -> str:
+    executions = f"{count(flips.executions, 'execution')} on the default branch"
+    if flips.value is None:
+        return f"insufficient data ({executions})"
+    return f"{percent(flips.value)} ({count(flips.count, 'change')} in {executions})"
+
+
+def percent(value: float) -> str:
+    """Something is never shown as nothing, nor nearly everything as everything."""
+    text = f"{value:.1%}"
+    if text == "0.0%" and value > 0:
+        return "<0.1%"
+    return ">99.9%" if text == "100.0%" and value < 1 else text

@@ -11,11 +11,11 @@ import typer
 from flakiness.analyzer import summarize
 from flakiness.collector import Progress, Target, collect
 from flakiness.config import ConfigError, read_config, without_ignored
-from flakiness.detector import detect
 from flakiness.github import GitHub, GitHubError, RateLimitError, find_token
 from flakiness.loader import LoadResult, load_folder
-from flakiness.report.flaky import History, render_flaky
+from flakiness.overview import History, overview
 from flakiness.report.terminal import count, render, skipped_lines, skipped_section
+from flakiness.report.text import render_text
 from flakiness.store import Source, Store, StoreError
 
 Folder = Annotated[Path, typer.Argument(exists=True, file_okay=False, readable=True)]
@@ -154,7 +154,7 @@ def report(
         typer.Option(exists=True, dir_okay=False, help="TOML file with the jobs to ignore."),
     ] = None,
 ) -> None:
-    """Show the flaky tests and jobs of the collected runs, with their evidence."""
+    """Show flaky tests and jobs with their evidence, slow tests and the weekly failure rate."""
     targets = _targets(config) if config else ()
     try:
         with Store(db) as store:
@@ -163,7 +163,7 @@ def report(
     except StoreError as error:
         _fail(str(error))
     jobs, ignored = without_ignored(jobs, targets)
-    typer.echo(render_flaky(detect(tests), detect(jobs), History(runs, ignored, imported)))
+    typer.echo(render_text(overview(tests, jobs, History(runs, ignored, imported))))
 
 
 def _targets(config: Path) -> tuple[Target, ...]:
