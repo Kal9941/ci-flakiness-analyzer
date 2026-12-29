@@ -50,9 +50,14 @@ def _ran(results: Iterable[Result]) -> list[Result]:
 def _by_week(results: Iterable[Result]) -> defaultdict[date, list[Result]]:
     weeks: defaultdict[date, list[Result]] = defaultdict(list)
     for result in results:
-        day = result.at.astimezone(UTC).date()
-        weeks[day - timedelta(days=day.weekday())].append(result)
+        weeks[monday(result.at)].append(result)
     return weeks
+
+
+def monday(time: datetime) -> date:
+    """The first day of its week, in UTC."""
+    day = time.astimezone(UTC).date()
+    return day - timedelta(days=day.weekday())
 
 
 def _weeks(

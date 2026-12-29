@@ -1,16 +1,29 @@
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from random import Random
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from flakiness.dashboard import Item, KeyCollision, MessageGroup, State, items, key
+from flakiness.dashboard import (
+    Item,
+    KeyCollision,
+    MessageGroup,
+    Pipeline,
+    State,
+    dashboard,
+    items,
+    key,
+    patterns,
+    pipelines,
+)
 from flakiness.detector import Rate, detect
-from flakiness.models import FailureMessage, Result, Status, Subject
+from flakiness.models import Attempt, FailureMessage, Result, Status, StoredRun, Subject
+from flakiness.overview import History, overview
 from flakiness.speed import measure
+from flakiness.trend import Week
 
 START = datetime(2026, 12, 1, tzinfo=UTC)
 STATUS = {"P": Status.PASSED, "F": Status.FAILED, "S": Status.SKIPPED}
@@ -228,3 +241,123 @@ def test_states_agree_with_the_detector(results: list[Result]) -> None:
     assert states.count(State.FAILED) == detection.failed_only
     calm = (State.HEALTHY, State.SLOW, State.SLOWER)
     assert not [item for item in got if item.failures.count and item.state in calm]
+
+
+def grid(*rows: str) -> list[Result]:
+    """One row per job and one column per run. A dot did not run."""
+    return [
+        Result(
+            *(Subject("me/app", "CI", f"job {row}"), run, 1, f"t{run}", True),
+            *(START + timedelta(hours=run), STATUS[status]),
+        )
+        for row, statuses in enumerate(rows)
+        for run, status in enumerate(statuses)
+        if status != "."
+    ]
+
+
+def of_jobs(results: Sequence[Result]) -> tuple[Item, ...]:
+    return items(results, detect(results), None, [])
+
+
+@pytest.mark.parametrize(
+    ("rows", "headline", "advice"),
+    [
+        (("PPP", "PSP"), "No failure lately", "The last 3 tries are clean."),
+        (("P", "P"), "No failure lately", "The last try is clean."),
+        (
+            ("FP", "FP", "FP", "PP"),
+            "1 try broke many jobs at once",
+            "When many fail together, look at the environment before each one.",
+        ),
+        (
+            ("FF", "FF", "FF"),
+            "2 tries broke many jobs at once",
+            "When many fail together, look at the environment before each one.",
+        ),
+        (
+            ("FFPP", "PPFF", "PPPP"),
+            "One job causes most failures",
+            "job 0 has 2 of the last 4. Start with it.",
+        ),
+        (("FFPPP", "PPFFF"), "One job causes most failures", None),
+        (("FFPPP", "PPFPP", "PPPFP", "PPPPF"), "Failures come one at a time", None),
+        (("FP", "FP"), "Failures come one at a time", "Look at each one alone."),
+        (("FP", "PP"), "Failures come one at a time", "Look at each one alone."),
+    ],
+)
+def test_pattern(rows: tuple[str, ...], headline: str, advice: str | None) -> None:
+    (pattern,) = patterns(of_jobs(grid(*rows)), "job")
+    assert pattern.headline == headline
+    assert advice in (None, pattern.advice)
+
+
+def test_pattern_of_tests_names_the_test() -> None:
+    results = history(TEST, "FF")
+    (pattern,) = patterns(built(results), "test")
+    assert (pattern.headline, pattern.advice) == (
+        "One test causes most failures",
+        "s > Checkout > pays has 2 of the last 2. Start with it.",
+    )
+
+
+def test_pattern_counts_only_the_newest_tries() -> None:
+    (pattern,) = patterns(of_jobs(grid("FFFFFF" + "P" * 39, "." * 44 + "F")), "job")
+    assert pattern.tries == tuple((run, 1) for run in range(5, 45))
+    assert pattern.failures == (1, *[0] * 38, 1)
+
+
+def test_pattern_with_the_most_failures_comes_first() -> None:
+    other = [replace(r, subject=replace(r.subject, workflow="Nightly")) for r in grid("FF")]
+    calm = [replace(r, subject=replace(r.subject, workflow="A")) for r in grid("PP")]
+    found = patterns(of_jobs([*grid("FP"), *other, *calm]), "job")
+    assert [p.workflow for p in found] == ["Nightly", "CI", "A"]
+
+
+def run(number: int, workflow: str, *attempts: tuple[str, float]) -> StoredRun:
+    """Each attempt has a conclusion and how many minutes it took."""
+    at = START + timedelta(days=number)
+    return StoredRun(
+        *(number, "me/app", workflow, "push", "main", at),
+        tuple(
+            Attempt(n, conclusion, at, at + timedelta(minutes=minutes))
+            for n, (conclusion, minutes) in enumerate(attempts, 1)
+        ),
+    )
+
+
+def test_pipelines_have_the_median_of_the_attempts_that_passed() -> None:
+    none = Rate(0, 0, None)
+    # START is a Tuesday.
+    weeks = [Week(date(2026, 11, 30) + timedelta(weeks=n), none, none) for n in range(3)]
+    runs = [
+        run(0, "CI", ("failure", 99), ("success", 4)),
+        run(1, "CI", ("success", 6)),
+        run(13, "CI", ("success", 1.5)),
+        run(0, "Nightly", ("success", 30)),
+        run(1, "Broken", ("failure", 1)),
+        # Before the first week.
+        run(-9, "CI", ("success", 99)),
+    ]
+    assert pipelines(runs, weeks) == (
+        Pipeline("me/app", "CI", (5.0, None, 1.5)),
+        Pipeline("me/app", "Nightly", (30.0, None, None)),
+    )
+
+
+def test_dashboard_has_the_same_findings_as_the_report() -> None:
+    tests, jobs = history(TEST, "FP", retried=True), grid("FP", "PP")
+    past = History(2)
+    got = dashboard(tests, jobs, [run(1, "CI", ("success", 1))], [], past)
+    assert got.overview == overview(tests, jobs, past)
+    assert [i.state for i in got.tests] == [State.FLAKY]
+    assert [i.state for i in got.jobs] == [State.FAILED, State.HEALTHY]
+    assert got.test_patterns == patterns(got.tests, "test")
+    assert got.job_patterns == patterns(got.jobs, "job")
+    assert (len(got.runs), len(got.pipelines)) == (1, 1)
+
+
+def test_dashboard_of_an_empty_history() -> None:
+    got = dashboard([], [], [], [], History(0))
+    empty = (got.tests, got.jobs, got.test_patterns, got.job_patterns, got.pipelines, got.runs)
+    assert empty == ((),) * 6

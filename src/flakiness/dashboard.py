@@ -5,17 +5,27 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import date
 from enum import StrEnum
 from hashlib import sha256
+from statistics import median
 
 from flakiness.detector import Detection, Finding, Kind, Rate, joined, rate
-from flakiness.models import FailureMessage, Result, Status, Subject
+from flakiness.models import FailureMessage, Result, Status, StoredRun, Subject
+from flakiness.overview import History, Overview, overview
+from flakiness.report.flaky import numbered_title
+from flakiness.report.terminal import count
 from flakiness.speed import Slow, Slower, Speed
+from flakiness.trend import Week, monday
 
 # Digits of the address of a test or a job.
 KEY_LENGTH = 12
 # Characters of a failure message.
 MAX_MESSAGE = 2000
+# Columns of the map of failures.
+PATTERN_TRIES = 40
+# Failures in one try that make the environment a suspect.
+TOGETHER = 3
 # What changes between two failures with the same cause: addresses, times, ports, ids.
 CHANGES = re.compile(r"0x[0-9a-fA-F]+|\d+")
 
@@ -65,6 +75,62 @@ class Item:
     messages: tuple[MessageGroup, ...]
     # Keys of the same test in other reports and browsers.
     siblings: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Pattern:
+    """How the failures of one workflow are spread: by test, or by try."""
+
+    repository: str
+    workflow: str
+    # The newest ones, in order: a run and its attempt.
+    tries: tuple[tuple[int, int], ...]
+    # In each one of them.
+    failures: tuple[int, ...]
+    headline: str
+    advice: str
+
+
+@dataclass(frozen=True, slots=True)
+class Pipeline:
+    """How long a workflow takes when it passes."""
+
+    repository: str
+    workflow: str
+    # The median of each week, or None.
+    minutes: tuple[float | None, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Dashboard:
+    tests: tuple[Item, ...]
+    jobs: tuple[Item, ...]
+    test_patterns: tuple[Pattern, ...]
+    job_patterns: tuple[Pattern, ...]
+    pipelines: tuple[Pipeline, ...]
+    runs: tuple[StoredRun, ...]
+    overview: Overview
+
+
+def dashboard(
+    tests: Sequence[Result],
+    jobs: Sequence[Result],
+    runs: Sequence[StoredRun],
+    messages: Iterable[FailureMessage],
+    history: History,
+) -> Dashboard:
+    seen = overview(tests, jobs, history)
+    all_tests = items(tests, seen.tests, seen.speed, messages)
+    all_jobs = items(jobs, seen.jobs, None, ())
+    return Dashboard(
+        tests=all_tests,
+        jobs=all_jobs,
+        test_patterns=patterns(all_tests, "test"),
+        job_patterns=patterns(all_jobs, "job"),
+        pipelines=pipelines(runs, seen.trend.weeks),
+        runs=tuple(runs),
+        overview=seen,
+    )
 
 
 def items(
@@ -175,10 +241,8 @@ def _reason(
     if finding and state is State.FLAKY:
         if any(run.failed for run in finding.runs):
             return f"{failed}, and passed in the same run, with the same code."
-        tries = sum(run.failed_tries for run in finding.runs)
-        return (
-            f"Failed {tries} {'time' if tries == 1 else 'times'} inside runs where it then passed."
-        )
+        tries = count(sum(run.failed_tries for run in finding.runs), "time")
+        return f"Failed {tries} inside runs where it then passed."
     if state is State.MAYBE:
         return f"{failed}. The same code also passed in another run."
     if state is State.FAILED:
@@ -209,3 +273,68 @@ def _groups(messages: Iterable[FailureMessage]) -> tuple[MessageGroup, ...]:
             text = f"{text[:MAX_MESSAGE]}… (cut)"
         found.append(MessageGroup(len(texts), run_id, attempt, text))
     return tuple(sorted(found, key=lambda g: (-g.count, -g.run_id, -g.attempt, g.text)))
+
+
+def patterns(items: Iterable[Item], noun: str) -> tuple[Pattern, ...]:
+    """One per workflow, the one with the most failures first."""
+    workflows: defaultdict[tuple[str, str], list[Item]] = defaultdict(list)
+    for item in items:
+        workflows[item.subject.repository, item.subject.workflow].append(item)
+    found = [_pattern(*names, group, noun) for names, group in workflows.items()]
+    return tuple(sorted(found, key=lambda p: (-sum(p.failures), p.repository, p.workflow)))
+
+
+def _pattern(repository: str, workflow: str, items: Sequence[Item], noun: str) -> Pattern:
+    everything = {(r.at, r.run_id, r.attempt) for item in items for r in item.results}
+    tries = tuple((run, attempt) for _, run, attempt in sorted(everything)[-PATTERN_TRIES:])
+    by_try = dict.fromkeys(tries, 0)
+    by_item: list[tuple[int, Subject]] = []
+    for item in items:
+        failed = [
+            (r.run_id, r.attempt)
+            for r in item.results
+            if r.status is Status.FAILED and (r.run_id, r.attempt) in by_try
+        ]
+        by_item.append((len(failed), item.subject))
+        for one in failed:
+            by_try[one] += 1
+    failures = tuple(by_try.values())
+    most, suspect = max(by_item, key=lambda pair: pair[0])
+    headline, advice = _reading(failures, most, numbered_title(suspect), noun)
+    return Pattern(repository, workflow, tries, failures, headline, advice)
+
+
+def _reading(failures: Sequence[int], most: int, suspect: str, noun: str) -> tuple[str, str]:
+    total = sum(failures)
+    together = sum(number >= TOGETHER for number in failures)
+    if not total:
+        clean = "try is" if len(failures) == 1 else f"{len(failures)} tries are"
+        return "No failure lately", f"The last {clean} clean."
+    if together:
+        tries = "1 try" if together == 1 else f"{together} tries"
+        return (
+            f"{tries} broke many {noun}s at once",
+            "When many fail together, look at the environment before each one.",
+        )
+    if most > 1 and 2 * most >= total:
+        advice = f"{suspect} has {most} of the last {total}. Start with it."
+        return f"One {noun} causes most failures", advice
+    return "Failures come one at a time", "Look at each one alone."
+
+
+def pipelines(runs: Iterable[StoredRun], weeks: Sequence[Week]) -> tuple[Pipeline, ...]:
+    """The workflows that passed at least once in these weeks."""
+    minutes: defaultdict[tuple[str, str], defaultdict[date, list[float]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    starts = {week.start for week in weeks}
+    for run in runs:
+        for attempt in run.attempts:
+            start = monday(attempt.started_at)
+            if attempt.conclusion == "success" and start in starts:
+                seconds = (attempt.updated_at - attempt.started_at).total_seconds()
+                minutes[run.repository, run.workflow][start].append(seconds / 60)
+    return tuple(
+        Pipeline(*names, tuple(median(by[w.start]) if w.start in by else None for w in weeks))
+        for names, by in sorted(minutes.items())
+    )
