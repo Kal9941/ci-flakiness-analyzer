@@ -34,7 +34,7 @@ p{margin:0 0 10px;max-width:62ch}
 .ic svg{width:12px;height:12px}
 .ic.p{background:var(--okt)}
 .ic.f{background:var(--badt)}
-.ic.m{background:var(--mayt)}
+.ic.m,.ic.r{background:var(--mayt)}
 .three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
 .pick{display:flex;flex-direction:column;gap:12px;text-decoration:none;transition:transform .15s}
 .pick:hover{transform:translateY(-3px)}
@@ -78,11 +78,13 @@ details.more summary{cursor:pointer;font-weight:600;padding:8px 4px;width:max-co
 .try .btn{margin-left:auto}
 .bub{display:inline-flex;align-items:center;gap:7px;border-radius:14px;padding:8px 14px 8px 10px;font-weight:600;background:var(--okb);color:var(--okt)}
 .bub.f{background:var(--badb);color:var(--badt)}
+.bub.r{background:var(--mayb);color:var(--mayt)}
 .bub.s{background:var(--soft);color:var(--mute)}
 .all{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 .all a{width:26px;height:26px;border-radius:8px;background:var(--ok);display:grid;place-items:center;text-decoration:none;font-weight:800;transition:transform .1s}
 .all a:hover{transform:scale(1.15)}
 .all a.f{background:var(--bad);height:36px;color:var(--on)}
+.all a.r{background:var(--may);height:31px;color:#1b2a2f}
 .all a.s{height:10px;background:var(--line)}
 .facts{display:flex;flex-wrap:wrap;gap:12px 40px;margin-top:18px}
 .facts b{display:block;font-size:26px;font-weight:800;line-height:1.15}
@@ -116,7 +118,7 @@ footer{max-width:1140px;margin:auto;padding:0 max(16px,3vw) 32px;color:var(--mut
 .map th{width:130px}
 .try .btn{margin-left:0}
 .try{gap:8px}
-.try>[aria-hidden]:not(.ic){display:none}
+.arrow{display:none}
 .bub{padding:7px 10px 7px 8px;font-size:15px}
 .w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 td .bub{padding:7px}
@@ -127,7 +129,14 @@ th,td{padding:10px 8px}
 .hero.one{grid-template-columns:1fr}
 .kinds{width:max-content;margin-bottom:20px}
 .ring span{display:block}
-.after{display:flex;gap:16px;align-items:center;margin-top:16px}
+p.after{display:flex;gap:16px;align-items:center}
+.after{margin-top:16px}
+h1.long{margin-top:14px;font-size:clamp(26px,4vw,38px)}
+#seconds{gap:2px}
+#seconds i{border-radius:4px}
+#messages .card+.card{margin-top:12px}
+.try .btn+.btn{margin-left:0}
+.scroll{position:relative}
 .hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .card label{display:grid;gap:4px;font-size:14.5px;color:var(--mute)}
 [role=status]{width:100%;margin:0}

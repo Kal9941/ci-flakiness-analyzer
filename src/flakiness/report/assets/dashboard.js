@@ -564,6 +564,345 @@
     );
   }
 
+  // ---- A test or a job.
+
+  const BY_KEY = {
+    test: new Map(DATA.tests.items.map((item) => [item.key, item])),
+    job: new Map(DATA.jobs.items.map((item) => [item.key, item])),
+  };
+  const PLACES = new Map(DATA.runs.map((run, place) => [String(run[ID]), place]));
+
+  const runAddress = (place) => `#run-${DATA.runs[place][ID]}`;
+  const back = () => el("a", { class: "back", href: "#overview" }, "← Home");
+  const bubble = (result, before = "") =>
+    el(
+      "span",
+      { class: `bub ${result[STATUS]}` },
+      icon(result[STATUS]),
+      el("span", {}, before, el("span", { class: "w" }, word(result))),
+    );
+  const seconds = (value) => `${Number(value.toFixed(value < 10 ? 2 : 0))} s`;
+
+  function detail(kind, item) {
+    return [
+      back(),
+      el(
+        "section",
+        { class: "card hero one" },
+        el(
+          "div",
+          {},
+          stateTag(item),
+          el("h1", { class: "long" }, item.name),
+          el("p", { class: "mute" }, source(item)),
+          el("p", { class: "lead" }, item.reason),
+          facts(item),
+        ),
+      ),
+      evidence(item),
+      el("h2", {}, "Every result"),
+      el(
+        "div",
+        { class: "card" },
+        el(
+          "div",
+          { class: "all", id: "results" },
+          item.results.map((r) =>
+            el(
+              "a",
+              {
+                class: r[STATUS],
+                href: runAddress(r[RUN]),
+                title: about(r),
+                "aria-label": about(r),
+              },
+              MARKS[r[STATUS]],
+            ),
+          ),
+        ),
+        legend("The oldest first. Pick one to open its run."),
+      ),
+      messages(item),
+      el("div", { class: "two after" }, times(item), kind === "job" ? log(item) : siblings(item)),
+    ];
+  }
+
+  function facts(item) {
+    const fact = (value, text) => el("div", {}, el("b", {}, value), el("span", { class: "mute" }, text));
+    const skipped = item.results.length - item.ran;
+    return el(
+      "div",
+      { class: "facts", id: "facts" },
+      fact(item.rate, `failure rate: ${item.failed} of ${item.ran}`),
+      fact(item.ran.toLocaleString("en"), skipped ? `results, and ${skipped} skipped` : "results"),
+      "median" in item && fact(`${item.median.toFixed(2)} s`, "usual time now"),
+    );
+  }
+
+  function evidence({ results, retried, same }) {
+    if (!retried.runs.length && !same.pairs.length) return null;
+    const more = (number) => number > 0 && el("p", { class: "mute" }, `and ${number} more`);
+    const open = (place, text) => el("a", { class: "btn", href: runAddress(place) }, text);
+    const arrow = (sign) => el("span", { class: "arrow", "aria-hidden": "true" }, sign);
+    return el(
+      "section",
+      { id: "evidence" },
+      el("h2", {}, "Same code, different results"),
+      el(
+        "div",
+        { class: "card" },
+        retried.runs.map((place) =>
+          el(
+            "div",
+            { class: "try" },
+            results
+              .filter((r) => r[RUN] === place)
+              .map((r, n) => [n > 0 && arrow("→"), bubble(r, `Try ${r[TRY]} `)]),
+            open(place, `Run of ${date(DATA.runs[place][TIME])}`),
+          ),
+        ),
+        more(retried.more),
+        same.pairs.map(([failed, passed]) =>
+          el(
+            "div",
+            { class: "try" },
+            el("span", { class: "bub f" }, icon("f"), "One run failed"),
+            arrow("≠"),
+            el("span", { class: "bub p" }, icon("p"), "Another passed"),
+            open(failed, "Failed run"),
+            open(passed, "Passed run"),
+          ),
+        ),
+        more(same.more),
+      ),
+    );
+  }
+
+  function messages(item) {
+    if (!item.messages.length) return null;
+    return el(
+      "section",
+      { id: "messages" },
+      el("h2", {}, "What it said when it failed"),
+      item.messages.map((group) =>
+        el(
+          "div",
+          { class: "card" },
+          el(
+            "h3",
+            {},
+            group.count === 1 ? "Once, on " : `${group.count} times, last on `,
+            el("a", { href: runAddress(group.run) }, date(DATA.runs[group.run][TIME])),
+          ),
+          el("pre", { tabindex: 0 }, group.text),
+        ),
+      ),
+    );
+  }
+
+  function times(item) {
+    const known = item.results.map((r) => r[SECONDS]).filter((value) => value !== null);
+    const longest = Math.max(0, ...known);
+    return el(
+      "section",
+      { class: "card" },
+      el("h3", {}, "How long it takes"),
+      known.length > 0
+        ? [
+            columns(
+              "seconds",
+              item.results.map((r) => ({
+                height: r[SECONDS] === null ? null : longest && r[SECONDS] / longest,
+                letter: r[STATUS],
+                text: `${about(r)}, ${r[SECONDS] === null ? "time unknown" : seconds(r[SECONDS])}`,
+              })),
+            ),
+            el("p", { class: "mute" }, `Longest: ${seconds(longest)}. The oldest first.`),
+          ]
+        : el("p", { class: "mute" }, "The report does not say."),
+    );
+  }
+
+  const log = (item) =>
+    el(
+      "section",
+      { class: "card" },
+      el("h3", {}, "Why it failed"),
+      el(
+        "p",
+        { class: "mute" },
+        item.failed
+          ? "Its log is on GitHub. Open a failed run above, and compare it with a try that passed."
+          : "It never failed.",
+      ),
+    );
+
+  function siblings(item) {
+    if (!item.siblings.length) return null;
+    const others = item.siblings.map((key) => BY_KEY.test.get(key));
+    return el(
+      "section",
+      { class: "card", id: "siblings" },
+      el("h3", {}, "The same test elsewhere"),
+      others.map((other) =>
+        el(
+          "div",
+          { class: "try" },
+          icon(other.failed ? "f" : "p"),
+          el("a", { href: address(other, "tests") }, other.report),
+          el(
+            "span",
+            { class: "mute" },
+            other.failed ? `failed ${other.failed} of ${other.ran}` : `never failed in ${other.ran}`,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---- A run.
+
+  function run(place) {
+    const [id, repository, workflow, event, branch, time] = DATA.runs[place];
+    const here = (kind) =>
+      DATA[kind].items
+        .map((item) => ({ item, results: item.results.filter((r) => r[RUN] === place) }))
+        .filter(({ results }) => results.length);
+    const [jobs, tests] = [here("jobs"), here("tests")];
+    const numbers = [...jobs, ...tests].flatMap(({ results }) => results.map((r) => r[TRY]));
+    const attempts = [...new Set(numbers)].sort((a, b) => a - b);
+    const github = `https://github.com/${repository}/actions/runs/${id}`;
+    const restless = tests.filter(({ results }) => results.some((r) => "fr".includes(r[STATUS])));
+    return [
+      back(),
+      el(
+        "section",
+        { class: "card hero" },
+        el(
+          "div",
+          {},
+          el("h1", {}, ending(jobs, tests, attempts)),
+          el("p", { class: "lead" }, `${short(repository)} · ${workflow}`),
+          el(
+            "p",
+            { class: "mute" },
+            `${fullDate(time)} · ${event.replaceAll("_", " ")} on ${branch} · run ${id}`,
+          ),
+        ),
+        outside(github, "btn main", "Open on GitHub"),
+      ),
+      jobs.length > 0 && el("h2", {}, "Jobs, try by try"),
+      jobs.length > 0 && attemptsTable("jobs", "Job", jobs, attempts, github),
+      el("h2", {}, "Tests"),
+      restless.length > 0 && attemptsTable("tests", "Test that failed", restless, attempts, github),
+      totals(tests, attempts),
+    ];
+  }
+
+  const outside = (href, name, ...text) =>
+    el("a", { class: name, href, target: "_blank", rel: "noreferrer" }, text);
+  const fullDate = (time) => {
+    const day = { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" };
+    return `${new Date(time).toLocaleDateString("en-GB", day)}, ${time.slice(11, 16)} UTC`;
+  };
+  const failed = (results) => results.some((r) => r[STATUS] === "f");
+  const changed = (results) => failed(results) && results.some((r) => "pr".includes(r[STATUS]));
+
+  function ending(jobs, tests, attempts) {
+    const last = ({ results }) => results.filter((r) => r[STATUS] !== "s").at(-1)?.[STATUS];
+    const all = [...jobs, ...tests];
+    for (const [found, name] of [
+      [jobs, "job"],
+      [tests, "test"],
+    ]) {
+      const bad = found.filter((one) => last(one) === "f").length;
+      if (bad) return `${count(bad, name)} ended in failure`;
+    }
+    if (!all.length) return "Nothing to compare in this run";
+    if (all.some(({ results }) => failed(results)))
+      return `Passed on try ${attempts.at(-1)}, with the same code`;
+    return all.some(last) ? "Everything passed" : "Everything was skipped";
+  }
+
+  function attemptsTable(id, title, found, attempts, github) {
+    const order = ({ results }) => (changed(results) ? 0 : failed(results) ? 1 : 2);
+    const sorted = found.map((one, n) => [order(one), n, one]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    return el(
+      "div",
+      { class: "card scroll", tabindex: 0, role: "region", "aria-label": `${title}, try by try` },
+      el(
+        "table",
+        { id },
+        el(
+          "thead",
+          {},
+          el(
+            "tr",
+            {},
+            el("th", { scope: "col" }, title),
+            attempts.map((n) =>
+              el(
+                "th",
+                { scope: "col" },
+                outside(`${github}/attempts/${n}`, null, `Try ${n}`, hidden(" on GitHub")),
+              ),
+            ),
+          ),
+        ),
+        el(
+          "tbody",
+          {},
+          sorted.map(([, , { item, results }]) =>
+            el(
+              "tr",
+              { class: changed(results) && "ch" },
+              el(
+                "td",
+                {},
+                el("a", { href: address(item, id) }, el("b", {}, item.name)),
+                changed(results) && el("div", { class: "mute" }, "changed its mind"),
+              ),
+              attempts.map((n) => {
+                const result = results.find((r) => r[TRY] === n);
+                return el(
+                  "td",
+                  {},
+                  result ? bubble(result) : el("span", { class: "mute" }, "not repeated"),
+                );
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  function totals(tests, attempts) {
+    const number = (n, letters) =>
+      tests.filter(({ results }) =>
+        results.some((r) => r[TRY] === n && letters.includes(r[STATUS])),
+      ).length;
+    const line = (n) => {
+      const [passed, bad, skipped] = [number(n, "pr"), number(n, "f"), number(n, "s")];
+      if (!passed && !bad && !skipped) return null;
+      return el(
+        "div",
+        { class: "try" },
+        el("b", {}, `Try ${n}`),
+        tag("p", `${passed} passed`),
+        bad > 0 && tag("f", `${bad} failed`),
+        skipped > 0 && tag("s", `${skipped} skipped`),
+      );
+    };
+    return el(
+      "div",
+      { class: "card after", id: "totals" },
+      tests.length
+        ? attempts.map(line)
+        : el("p", {}, "This run left no test report, so only its jobs are known."),
+    );
+  }
+
   // ---- Addresses.
 
   const lost = () => [
@@ -576,7 +915,11 @@
 
   function screen() {
     const name = location.hash.slice(1) || "overview";
-    return name === "overview" ? home() : lost();
+    if (name === "overview") return home();
+    const [, kind, key] = name.match(/^(test|job|run)-([0-9a-f]+)$/) || [];
+    if (kind === "run" && PLACES.has(key)) return run(PLACES.get(key));
+    if (BY_KEY[kind]?.has(key)) return detail(kind, BY_KEY[kind].get(key));
+    return lost();
   }
 
   function draw() {
@@ -596,9 +939,14 @@
     if (id) document.getElementById(id)?.focus({ preventScroll: true });
   }
 
+  // "Back" returns to the same place of the list.
+  history.scrollRestoration = "manual";
+  addEventListener("click", (event) => {
+    if (event.target.closest('a[href^="#"]')) history.replaceState({ top: scrollY }, "");
+  });
   addEventListener("hashchange", () => {
     draw();
-    scrollTo(0, 0);
+    scrollTo(0, history.state?.top ?? 0);
     MAIN.focus({ preventScroll: true });
   });
   draw();
