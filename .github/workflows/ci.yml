@@ -39,13 +39,18 @@ jobs:
       - run: >-
           uv run pytest --cov --cov-report=term --cov-fail-under=90
           --junitxml=reports/junit.xml
+      # The page is the same on both systems: one of them is enough.
+      - if: runner.os == 'Linux'
+        run: uv run playwright install --with-deps chromium
+      - if: runner.os == 'Linux'
+        run: uv run pytest -m browser --junitxml=reports/junit-browser.xml
       - run: node .agents/lint-agents.js
       - uses: actions/upload-artifact@v4
         # This tool will read its own history.
         if: ${{ !cancelled() }}
         with:
           name: junit-${{ matrix.os }}
-          path: reports/junit.xml
+          path: reports/
           if-no-files-found: ignore
           retention-days: 90
 

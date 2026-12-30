@@ -11,6 +11,8 @@
 ## 2. Executive Delivery Log (most recent first)
 > A delivered backlog item becomes ≤ 3 lines here: `- <YYYY-MM-DD> · <ID> <title> · PR/commit · result`, plus at most 2 indented lines of coverage — `AGENTS.md` `[R-SYNC]`. The lint fails while the ID is still in the `ROADMAP.md` backlog table.
 
+- 2026-12-29 · P1-05 v0.6 QA dashboard · tag `v0.6.0` · `flakiness dashboard`: one offline page with home, test or job, run and patterns; 523 tests, 96 of them in a browser.
+  Real history: 7 flaky, 2 maybe and 17 failed only jobs, 1 flaky and 3 failed only tests, 21 maps, all equal to a separate script; 3.4 MB, 3.9 s to write, 0.3 s to open. The first look was refused by the operator; the second, friendlier, was approved before any code.
 - 2026-12-29 · P1-04 v0.5 Report · PR #6, tag `v0.5.0` · `flakiness report --format terminal|md|html --out`: slow and slower tests, failure rate by week, page with no network; 348 tests.
   Real history: 59 slow and 1 slower test, jobs per week equal to a separate script; page of 40 KB, light, dark and 360 px; Markdown rendered by GitHub.
 - 2026-12-28 · P1-03 v0.4 Detection · PR #5, tag `v0.4.0` · `flakiness report`: confirmed and probable flaky tests and jobs, with evidence and rates; 253 tests.

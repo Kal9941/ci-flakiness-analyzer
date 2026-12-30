@@ -17,12 +17,13 @@
 ---
 
 ## 1. Overview and Canonical Count
-Command-line tool that reads the test history of GitHub Actions, stores it in SQLite and shows flaky and slow tests in a terminal, Markdown and HTML report, with a dashboard for QA. Approach (operator, 2026-12-28): central collector. Design: `docs/superpowers/specs/2026-12-28-ci-flakiness-analyzer-design.md`.
+Command-line tool that reads the test history of GitHub Actions, stores it in SQLite and shows flaky and slow tests in a terminal, Markdown and HTML report and in a dashboard for QA (one offline page). Approach (operator, 2026-12-28): central collector. Design: `docs/superpowers/specs/2026-12-28-ci-flakiness-analyzer-design.md`.
 
 | Type | Qty | Scope | Notes |
 |---|---|---|---|
-| unit | 348 | `tests/test_*.py` | 2 start a real process, 10 use Hypothesis, none uses the network |
-| **Total** | **348** | | <!-- R-COUNT --> |
+| unit | 427 | `tests/test_*.py` | 2 start a real process, 10 use Hypothesis, none uses the network |
+| browser | 96 | `tests/browser/` | Chromium, page opened from disk; only with `-m browser`; Linux only in CI |
+| **Total** | **523** | | <!-- R-COUNT --> |
 
 > Tests only, every type included. One row per type; with one row per file, add a `Subtotal <type>` row for each type. The Total row is the source of the count (`AGENTS.md` `[R-COUNT]`).
 
@@ -33,7 +34,8 @@ Current state of exceptions (disabled, pending validation): see `ROADMAP.md` §1
 ## 2. Technology Stack
 - Python 3.13 · uv · Typer (CLI) · pytest (chosen by the operator)
 - In use: defusedxml, SQLite (standard library, since v0.2), httpx (since v0.3; tests use its `MockTransport`, not respx), Jinja2 (since v0.5, only for the HTML page); Hypothesis, ruff, mypy, pytest-cov.
-- Planned by release: Playwright and axe-core for the dashboard. Each one enters only in the release that needs it (design §10).
+- Browser tests (since v0.6): Playwright with `pytest-playwright`, axe-core through `axe-playwright-python`. The page itself has no library: plain JavaScript, embedded Figtree font (OFL).
+- A new dependency enters only in the release that needs it (design §10).
 
 > `[R-STACK]`: read it from the code. No code yet → ask the operator for the language, the main framework and the test tool; never choose for them.
 
@@ -42,12 +44,12 @@ Current state of exceptions (disabled, pending validation): see `ROADMAP.md` §1
 ## 3. Directory Structure
 ```text
 .agents/   project memory (ACF)
-src/flakiness/   parsers/junit.py · models.py · loader.py · archive.py · github.py · collector.py · config.py · store.py · analyzer.py · detector.py · speed.py · trend.py · overview.py · report/ (terminal · flaky · text · markdown · html.py, page.html.j2) · cli.py
-tests/     test_*.py · fake_github.py (API in memory) · fixtures/real (excerpts of real runs) · fixtures/github (recorded answers) · fixtures/synthetic
+src/flakiness/   parsers/junit.py · models.py · loader.py · archive.py · github.py · collector.py · config.py · store.py · analyzer.py · detector.py · speed.py · trend.py · overview.py · dashboard.py · report/ (terminal · flaky · text · markdown · html.py, page.html.j2 · dashboard.py, assets/) · cli.py
+tests/     test_*.py · browser/ (history.py: made-up history of the page) · fake_github.py (API in memory) · fixtures/real (excerpts of real runs) · fixtures/github (recorded answers) · fixtures/synthetic
 flakiness.toml   the repositories that this project collects
 .github/   CI
 .claude/   hooks of the guards
-docs/      design and plans
+docs/      design, plans and the image of the README (made-up data)
 ```
 
 ---
@@ -61,6 +63,7 @@ docs/      design and plans
 - Today: folder → `loader` → `parsers.junit`, then `analyzer.summarize` → `report.terminal` (`analyze`) or `store.Store.add` (`import`).
 - GitHub: `github` (HTTP only) → `collector` (what is new, attempts, copies) → `archive` → `parsers.junit` → `store`. One transaction per run and per artifact.
 - Report: `store` (`test_results`, `job_results`) → `overview` (`detector.detect`, `speed.measure`, `trend.weekly`) → one renderer per format (`report`). Shared sentences live in `report.flaky` and `report.text`. Tests and jobs are the same record, `Result`.
+- Dashboard: `overview` + `store.runs`, `store.failure_messages` → `dashboard.dashboard` (state, reason, patterns) → `report.dashboard.render_dashboard` (JSON inside one page) → `assets/dashboard.js`. **Python decides, the script filters and draws.**
 
 ---
 
@@ -89,12 +92,21 @@ docs/      design and plans
 | database, version 2 | adds `repositories` (the GitHub `id` finds a renamed one and moves its history), `runs`, `attempts`, `jobs`, `artifacts` (state `stored`, `expired`, `unusable`); `reports` has `run_id` and `attempt`, both empty in an import | v0.3 |
 | database, version 3 | adds `executions.failed_tries`: tries that failed before the pass, 0 in what was stored before | v0.4 |
 | `flakiness report` | `--db` required and must exist; `--config` optional, only for `ignore_jobs`; `--format terminal\|md\|html`; `--out` replaces the file (UTF-8, `\n`), required by `html`, never the database or the configuration (exit 2); cannot write is exit 1; otherwise exit 0 when it can read | v0.4, v0.5 |
+| `flakiness dashboard` | `--db` and `--out` required, `--config` optional; same refusals and exit codes as `report` | v0.6 |
+| address in the dashboard | `#overview`, `#patterns`, `#test-<key>`, `#job-<key>`, `#run-<id>`; key = 12 first digits of the SHA-256 of the JSON list with the identity. Changing it breaks the saved links | v0.6 |
 | `flakiness collect` | `--config` and `--db` required; invalid configuration is exit 2; a repository or a download that fails does not stop the others (exit 1); the rate limit, a refused token or 3 downloads in a row with no answer do | v0.3 |
 | `flakiness.toml` | `[[repository]]`: `name`, `artifacts` (patterns, default `junit*`), `aliases` (old name → name today; part of the test identity), `ignore_jobs` (patterns, default none, since v0.4). Unknown keys are refused | v0.3 |
 | `flakiness import` | `--db` and `--repository` required; `--workflow` and `--artifact` empty by default | v0.2 |
 
 ## 9. Dashboard
-- (no records yet)
+- Design, words and limits of each screen: `docs/superpowers/specs/2026-12-29-v0.6-dashboard-design.md`.
+- Words: Flaky = confirmed, Maybe flaky = probable, Failed only, Getting slower, Slow, Healthy, Never ran, Not enough data; try = attempt. Every sentence with a conclusion comes from `dashboard.py`.
+- Data enters the page only through `el()`, as text nodes; the policy allows one script, by its SHA-256.
+- Headline of a run: "Everything passed" and "Passed on try N" only when GitHub says `success`: a run can be red or cancelled with every compared job green. A test with no report in the last try does not decide it.
+- A date is the start of the attempt, which can be days after the run.
+- Status: always a shape or a word next to the color. Failed is taller and has a ×, also in forced colors.
+- Stable ids `[R-TESTID]`: `kind-jobs`, `kind-tests`, `start`, `list`, `summary`, `ring`, `text`, `show`, `show-…`, `more-filters`, `repository`, `workflow`, `report`, `days`, `pipeline` (Home); `results`, `facts`, `evidence`, `messages`, `seconds`, `siblings` (test or job); `jobs`, `tests`, `totals` (run); `pattern`, `map-box`, `map` (Patterns); `main`, `data`.
+- After a change of the look: `uv run pytest -m browser`, and open the page with real data. The tests do not see everything.
 
 ## 10. Canonical Inventory of tests
 > **How to use:** Grep by route, PR, name or tag — the §10.0 index says where it is; each §10.x row has the location (`L:` checked by Grep), the name and what it does/validates. Sync: `AGENTS.md` `[R-SYNC]`.
@@ -104,8 +116,8 @@ docs/      design and plans
 |---|---|---|---|---|
 | `tests/test_junit.py` | parser | 32 | XML → executions | — |
 | `tests/test_github.py` | client | 34 | paging, limits, retries, secrets | — |
-| `tests/test_store.py` | database | 44 | import, runs, identity, foreign files | — |
-| `tests/test_cli.py` | command | 47 | printed report, import, collect, report, exit codes | — |
+| `tests/test_store.py` | database | 48 | import, runs, identity, foreign files | — |
+| `tests/test_cli.py` | command | 54 | printed report, import, collect, report, dashboard, exit codes | — |
 | `tests/test_config.py` | configuration | 23 | values and mistakes | — |
 | `tests/test_collector.py` | collection | 23 | what is new, attempts, copies | — |
 | `tests/test_detector.py` | detection | 28 | evidence, rates, durations, order | — |
@@ -114,6 +126,13 @@ docs/      design and plans
 | `tests/test_text_report.py` | whole text | 15 | speed, weeks, percentages, titles | — |
 | `tests/test_markdown_report.py` | Markdown | 7 | tables, escape, limits | — |
 | `tests/test_html_report.py` | page | 18 | no network, escape, charts | — |
+| `tests/test_dashboard.py` | dashboard data | 57 | states, reasons, how a run ended, patterns | — |
+| `tests/test_dashboard_page.py` | dashboard page | 11 | data, escape, policy | — |
+| `tests/browser/test_home.py` | Home | 21 | filters, search, empty states | — |
+| `tests/browser/test_detail.py` | test or job | 15 | evidence, messages, time | — |
+| `tests/browser/test_run.py` | run | 9 | tries, links, going back | — |
+| `tests/browser/test_patterns.py` | map | 8 | failures by test and try | — |
+| `tests/browser/test_access.py` | access | 43 | axe-core, 360 px, keyboard, colors | — |
 | `tests/test_flaky_report.py` | text | 10 | findings to text | — |
 | `tests/test_archive.py` | zip | 11 | damaged and oversized archives | — |
 | `tests/test_formats.py` | samples | 9 | 8 test tools | — |
@@ -124,10 +143,10 @@ docs/      design and plans
 | # | Location | Name | What it does/validates |
 |---|---|---|---|
 | 1 | `tests/test_junit.py` | 14 functions, 32 cases | statuses, stated retries, unusable times (9), error of a whole suite, namespace, message limit, nested suites, invalid files (4), 2 real excerpts, Playwright project and occurrence, time of the report (8), hash |
-| 2 | `tests/test_cli.py` | 43 functions, 47 cases | import (9), report (18: text, ignored jobs, import, missing file, configuration, foreign file, Markdown, HTML, `--out` (7), invalid options, old file kept), escaped title, collect (7: text, configuration, token, rate limit, missing repository, foreign file), project in the title, full text, `--slowest`, exit codes 0, 1 and 2, legacy console in a real process |
+| 2 | `tests/test_cli.py` | 49 functions, 54 cases | import (9), report (18: text, ignored jobs, import, missing file, configuration, foreign file, Markdown, HTML, `--out` (7), invalid options, old file kept), dashboard (page, `--out` that is an input, folder, foreign file, no database), escaped title, collect (7: text, configuration, token, rate limit, missing repository, foreign file), project in the title, full text, `--slowest`, exit codes 0, 1 and 2, legacy console in a real process |
 | 3 | `tests/test_analyzer.py` | 5 functions | ranking without skipped or untimed tests; order property (Hypothesis) |
 | 4 | `tests/test_loader.py` | 5 functions | Windows junctions, relative names, any case of `.xml`, unreadable file and folder |
-| 5 | `tests/test_store.py` | 34 functions, 44 cases | durations, upgrade from versions 1 and 2, results of jobs (6) and tests, default branch (4), attempts and artifacts (7), killed import (real process), locked file, migrations (2), import twice, two runs, other source (3), interrupted import, not a database, newer version, order and repetition (Hypothesis) |
+| 5 | `tests/test_store.py` | 37 functions, 48 cases | durations of tests and jobs, runs, failure messages, upgrade from versions 1 and 2, results of jobs (6) and tests, default branch (4), attempts and artifacts (7), killed import (real process), locked file, migrations (2), import twice, two runs, other source (3), interrupted import, not a database, newer version, order and repetition (Hypothesis) |
 | 6 | `tests/test_formats.py` | 2 functions, 9 cases | first identity of each tool; no data of the machine in the excerpts |
 | 7 | `tests/test_archive.py` | 6 functions, 11 cases | order, file that is not JUnit, limits per file and in total, damaged archives (6), nothing written to the disk |
 | 8 | `tests/test_github.py` | 18 functions, 34 cases | recorded answers, pages, runs left out, rate limit (5), refusals (4), three tries (6), expired and oversized download, token only on the API host, errors without secrets (3), unexpected answers (4), token sources (3) |
@@ -140,3 +159,10 @@ docs/      design and plans
 | 15 | `tests/test_text_report.py` | 8 functions, 15 cases | whole text, nothing found, too few executions, long lists, no result, no run, percentages (5), Mocha titles (4) |
 | 16 | `tests/test_markdown_report.py` | 7 functions | whole text, escape, hostile name, both medians, long lists, no run, no result |
 | 17 | `tests/test_html_report.py` | 13 functions, 18 cases | nothing loaded, document, whole report, charts, bar of each week, chart with no rate, hostile names, every row, no run, nothing found, same bytes, bars (7) |
+| 18 | `tests/test_dashboard.py` | 21 functions, 57 cases | state and reason, headline of a run (16), no failure (4), order, facts, key, grouped messages, patterns (one item, the environment, none; 40 tries), median of the attempts that passed |
+| 19 | `tests/test_dashboard_page.py` | 11 functions | hostile text, evidence with two different runs, name of the same test elsewhere, policy and hash of the script, no other address, data of tests, runs and patterns, same bytes |
+| 20 | `tests/browser/test_home.py` | 19 functions, 21 cases | headline, cards, older failures, search, state, period from the newest run, more filters, more rows, empty states, page with no script |
+| 21 | `tests/browser/test_detail.py` | 15 functions | from Home to GitHub, what never ran, date of a late try, tries in order, results, messages, chart of the time, other browsers, unknown address |
+| 22 | `tests/browser/test_run.py` | 9 functions | passed on another try, what changed first, run with no job or test, links to a try, back keeps filters and place |
+| 23 | `tests/browser/test_patterns.py` | 8 functions | first pattern, other pipeline and kind, column with many failures, rows by failures, 30 rows and more, newest try in sight, no failure, no run |
+| 24 | `tests/browser/test_access.py` | 8 functions, 43 cases | look of each status (10), axe-core on 7 screens in 2 themes and with everything open (16), 360 px (7), 44 px (7), keyboard only, reduced motion, forced colors |

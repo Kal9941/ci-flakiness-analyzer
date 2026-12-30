@@ -120,6 +120,8 @@ Exit codes: `0` done, `1` error, `2` invalid usage. Flaky tests do not change th
 
 ## 7. Dashboard
 
+> Built in v0.6 from its own design, `2026-12-29-v0.6-dashboard-design.md`, which replaces the layout and the words below.
+
 Static HTML with no server: it opens from disk and from GitHub Pages. The data is embedded, and charts are inline SVG with a small script for filters; no chart library (call).
 
 **Overview**

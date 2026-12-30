@@ -12,9 +12,11 @@ import typer
 from flakiness.analyzer import summarize
 from flakiness.collector import Progress, Target, collect
 from flakiness.config import ConfigError, read_config, without_ignored
+from flakiness.dashboard import KeyCollision, dashboard
 from flakiness.github import GitHub, GitHubError, RateLimitError, find_token
 from flakiness.loader import LoadResult, load_folder
 from flakiness.overview import History, overview
+from flakiness.report.dashboard import render_dashboard
 from flakiness.report.html import render_html
 from flakiness.report.markdown import render_markdown
 from flakiness.report.terminal import count, render, skipped_lines, skipped_section
@@ -24,6 +26,15 @@ from flakiness.store import Source, Store, StoreError
 Folder = Annotated[Path, typer.Argument(exists=True, file_okay=False, readable=True)]
 Database = Annotated[
     Path, typer.Option("--db", dir_okay=False, help="SQLite file, created if missing.")
+]
+ReportDatabase = Annotated[
+    Path, typer.Option("--db", exists=True, dir_okay=False, help="SQLite file of collect.")
+]
+IgnoreConfig = Annotated[
+    Path | None,
+    typer.Option(
+        "--config", exists=True, dir_okay=False, help="TOML file with the jobs to ignore."
+    ),
 ]
 
 
@@ -162,13 +173,8 @@ def collect_runs(
 
 @app.command()
 def report(
-    db: Annotated[
-        Path, typer.Option("--db", exists=True, dir_okay=False, help="SQLite file of collect.")
-    ],
-    config: Annotated[
-        Path | None,
-        typer.Option(exists=True, dir_okay=False, help="TOML file with the jobs to ignore."),
-    ] = None,
+    db: ReportDatabase,
+    config: IgnoreConfig = None,
     output_format: Annotated[
         Format, typer.Option("--format", help="Text, Markdown for a job summary, or a page.")
     ] = Format.TERMINAL,
@@ -180,8 +186,7 @@ def report(
     if output_format is Format.HTML and out is None:
         # A console can change the characters of the page.
         raise typer.BadParameter("--format html needs --out", param_hint="--out")
-    if out and any(_same_file(out, used) for used in (db, config) if used):
-        raise typer.BadParameter("it is a file that the report reads", param_hint="--out")
+    _refuse_to_replace_input(out, db, config)
     targets = _targets(config) if config else ()
     try:
         with Store(db) as store:
@@ -194,11 +199,47 @@ def report(
     if out is None:
         typer.echo(text)
         return
+    _write(out, text)
+    typer.echo(f"Report written to {out}")
+
+
+@app.command("dashboard")
+def write_dashboard(
+    db: ReportDatabase,
+    out: Annotated[
+        Path, typer.Option(dir_okay=False, help="Page to write, replaced if it exists.")
+    ],
+    config: IgnoreConfig = None,
+) -> None:
+    """Write one HTML page to look into flaky tests, their runs and their patterns."""
+    _refuse_to_replace_input(out, db, config)
+    targets = _targets(config) if config else ()
+    try:
+        with Store(db) as store:
+            tests, jobs = store.test_results(), store.job_results()
+            runs, messages = store.runs(), store.failure_messages()
+            imported = store.count_imported_reports()
+    except StoreError as error:
+        _fail(str(error))
+    jobs, ignored = without_ignored(jobs, targets)
+    try:
+        found = dashboard(tests, jobs, runs, messages, History(len(runs), ignored, imported))
+    except KeyCollision as error:
+        _fail(f"Two tests or jobs have the same address: {error}")
+    _write(out, render_dashboard(found))
+    typer.echo(f"Dashboard written to {out}")
+
+
+def _refuse_to_replace_input(out: Path | None, db: Path, config: Path | None) -> None:
+    if out and any(_same_file(out, used) for used in (db, config) if used):
+        raise typer.BadParameter("it is a file that this command reads", param_hint="--out")
+
+
+def _write(out: Path, text: str) -> None:
     try:
         out.write_text(f"{text}\n", encoding="utf-8", newline="\n")
     except OSError as error:
         _fail(f"Cannot write {out}: {error.strerror}")
-    typer.echo(f"Report written to {out}")
 
 
 def _same_file(one: Path, other: Path) -> bool:

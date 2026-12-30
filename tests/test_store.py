@@ -18,12 +18,14 @@ from flakiness.models import (
     ArtifactState,
     Attempt,
     Execution,
+    FailureMessage,
     Job,
     Report,
     Repository,
     Result,
     Run,
     Status,
+    StoredRun,
     Subject,
 )
 from flakiness.parsers.junit import parse
@@ -534,4 +536,39 @@ def test_test_results_know_their_duration(tmp_path: Path) -> None:
     with with_run(tmp_path / "a.db") as store:
         store.add_artifact(artifact(1), source(1), ArtifactState.STORED, "", [report])
         assert {r.subject.name: r.duration for r in store.test_results()} == {"a": 1.5, "b": None}
-        assert {r.duration for r in store.job_results()} == {None}
+
+
+@pytest.mark.parametrize(("seconds", "duration"), [(90, 90.0), (None, None)])
+def test_job_results_know_their_duration(
+    tmp_path: Path, seconds: int | None, duration: float | None
+) -> None:
+    end = None if seconds is None else FIRST.started_at + timedelta(seconds=seconds)
+    job = replace(JOB, started_at=FIRST.started_at, completed_at=end)
+    with Store(tmp_path / "a.db") as store:
+        store.add_repository(Repository(1, "owner/repo", "main"))
+        store.add_run(RUN, [FIRST], [job])
+        assert [r.duration for r in store.job_results()] == [duration]
+
+
+def test_runs_have_their_attempts(tmp_path: Path) -> None:
+    older = replace(RUN, id=9, event="schedule", branch="x", created_at=START - timedelta(days=1))
+    with with_run(tmp_path / "a.db") as store:
+        store.add_run(older, [FIRST], [])
+        assert store.runs() == [
+            StoredRun(9, "owner/repo", "CI", "schedule", "x", older.created_at, (FIRST,)),
+            StoredRun(
+                *(7, "owner/repo", "CI", RUN.event, RUN.branch, RUN.created_at, (FIRST, SECOND))
+            ),
+        ]
+
+
+def test_failure_messages(tmp_path: Path) -> None:
+    report = loaded(
+        '<testsuite name="s"><testcase classname="c" name="bad"><failure>boom</failure></testcase>'
+        '<testcase name="silent"><failure/></testcase><testcase name="good"/></testsuite>'
+    )
+    with with_run(tmp_path / "a.db") as store:
+        store.add_artifact(artifact(1), source(2), ArtifactState.STORED, "", [report])
+        store.add(SOURCE, [report])
+        bad = Subject("owner/repo", "CI", "bad", "junit", "s", "c")
+        assert store.failure_messages() == [FailureMessage(bad, 7, 2, "boom")]

@@ -21,6 +21,10 @@ results/
 logs/
 reports/
 junit*.xml
+# They hold failure messages of the repositories that were read.
+/dashboard.html
+/report.html
+/report.md
 
 # Local agent settings and scratch
 .claude/settings.local.json
