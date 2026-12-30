@@ -49,6 +49,7 @@
 - Plan: `docs/superpowers/plans/2026-12-30-v0.7-always-on.md`. It also has the review of the failure messages: 4 in 69,618 results, nothing private, all 10 repositories public.
 - Scope and "done when": design §8.
 - The default token of the workflow is enough for the public repositories (tested in PR #4).
+- An artifact can leave GitHub before its 90 days: 28 of `cypress-bdd-suite`, collected on 2026-12-28, answer 404 on 2026-12-30. Never replace the history with a new collection.
 - The first JUnit artifacts expire on 2027-03-21: collect before that, by hand until this release exists. The local database is `flakiness.db`, out of git; on 2026-12-29 it still has schema version 2, and the first command that opens it upgrades it.
 
 ### 🟢 P2 — Continuous improvements
