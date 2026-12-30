@@ -5,9 +5,9 @@
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![AI Governance](https://img.shields.io/badge/AI%20Governance-ACF-blueviolet?style=for-the-badge)](#-ai-agent-governance-agents)
 
-> **523 tests** · command line and a page that works offline · collects runs, jobs and JUnit reports from GitHub Actions, keeps the history in SQLite, finds the tests and jobs that fail and pass on the same code and the tests that are slow, and shows it in a dashboard for QA, as text, Markdown or HTML. <!-- R-COUNT -->
+> **558 tests** · command line and a page that works offline · collects runs, jobs and JUnit reports from GitHub Actions, keeps the history in SQLite, finds the tests and jobs that fail and pass on the same code and the tests that are slow, and shows it in a dashboard for QA, as text, Markdown or HTML. <!-- R-COUNT -->
 
-**Status: v0.6.** It collects the history of GitHub Actions into a database and writes a dashboard for QA: what needs a look, why, what it said when it failed, and whether one test or the whole environment broke. The same findings also come as a report in the terminal, in Markdown or in HTML. What is planned is marked as planned.
+**Status: v0.7, whose daily run is being turned on.** It collects the history of GitHub Actions into a database and writes a dashboard for QA: what needs a look, why, what it said when it failed, and whether one test or the whole environment broke. The same findings also come as a report in the terminal, in Markdown or in HTML. What is planned is marked as planned.
 
 ![Home of the dashboard, with made-up data: three jobs need a look, each with its last 30 results and the reason](docs/images/dashboard.png)
 
@@ -26,6 +26,7 @@
 | **Collects only what is new** | each run, attempt, job and artifact is stored once, on its own; an interrupted collection continues from there | 10 repositories: 625 runs, 541 artifacts, 69,022 results. The second collection downloaded no artifact and found the one run that ended in between. Reading the lists of the 10 repositories takes 44 requests (2026-12-28) |
 | **Puts each report in its attempt** | by the time the artifact was created; copied jobs are dropped by name and start time | 541 of 541 artifacts inside the time of their attempt; the test that failed and then passed in one real Cypress run is stored with both results |
 | **Knows the same test in the next run** | identity by repository, workflow, artifact, suite, browser, class, name and position | two consecutive real runs of Playwright, pytest and Cypress: 1,018 results, 509 tests, and the second run added no new test (2026-12-28) |
+| **Never trades the history for a smaller one** | `verify` compares each run, job, artifact, report and result with an earlier copy, by its key; the daily run saves only after it | on two copies of the real history (628 runs, 69,618 results), one deleted result is found (2026-12-30) |
 | **Importing twice changes nothing** | each report is known by the hash of its content; one import is one transaction | the same 6 folders imported again: 0 new reports. An import that is interrupted, or whose process is killed, leaves nothing behind |
 | **Says what it did not read** | a broken file, an XML that is not JUnit or a folder without permission is listed with the reason | a folder with nothing readable, or with no test, ends with an error and never looks like a success |
 
@@ -77,6 +78,7 @@ The tool only **suggests** tests for quarantine. It never changes a test or a CI
 | [`github.py`](src/flakiness/github.py) | paging, rate limit, retries; the token never leaves the API host or enters a message |
 | [`archive.py`](src/flakiness/archive.py) | a zip read in memory, with limits on what it can expand to |
 | [`store.py`](src/flakiness/store.py) | schema, migrations and the all-or-nothing writes; the only file with SQL |
+| [`history.yml`](.github/workflows/history.yml) | the daily run: collect with a token that only reads, save, publish |
 | [`cli.py`](src/flakiness/cli.py) | arguments and exit codes, no rules |
 | [`tests/browser/`](tests/browser) | the page in a real browser: screens, keyboard, axe-core, 360 px |
 | [`test_detector.py`](tests/test_detector.py) | each rule of the definition, plus properties: what never failed is never flaky |
@@ -109,8 +111,8 @@ Tools: Python 3.13, uv, Typer, httpx, Jinja2 and SQLite; tested with pytest, Hyp
 | :--- | ---: | :--- |
 | `tests/test_junit.py` | 32 | statuses, retries, durations, times, identity, broken suites, invalid files |
 | `tests/test_github.py` | 34 | real answers of the API, paging, rate limit, retries, expired files, what an error may show |
-| `tests/test_store.py` | 48 | repeated imports, history of tests and jobs, attempts, killed and interrupted writes, files of other programs, migrations |
-| `tests/test_cli.py` | 54 | the printed reports, the report in a file, the import, the collection, exit codes, special characters |
+| `tests/test_store.py` | 71 | what an earlier copy has and this one lost, damaged files, repeated imports, history of tests and jobs, attempts, killed and interrupted writes, files of other programs, migrations |
+| `tests/test_cli.py` | 66 | the check of the history, the printed reports, the report in a file, the import, the collection, exit codes, special characters |
 | `tests/test_config.py` | 23 | values, defaults and mistakes in the configuration file |
 | `tests/test_collector.py` | 23 | second collection, copied jobs, attempts, interruptions, unusable artifacts, renamed repositories |
 | `tests/test_detector.py` | 28 | evidence, what is not evidence, rates, durations, order; 3 properties |
@@ -131,7 +133,7 @@ Tools: Python 3.13, uv, Typer, httpx, Jinja2 and SQLite; tested with pytest, Hyp
 | `tests/test_markdown_report.py` | 7 | whole text, escaped names, long lists |
 | `tests/test_analyzer.py` | 5 | totals, ranking, order of the input |
 | `tests/test_loader.py` | 5 | subfolders, skipped files, unreadable files and folders |
-| **Total** | **523** | <!-- R-COUNT --> |
+| **Total** | **558** | <!-- R-COUNT --> |
 
 Reports in `tests/fixtures/real/` are excerpts of real runs. Those in `tests/fixtures/synthetic/` are made up, because the excerpts were taken from runs with no failure. No test uses the network: the answers of the API in `tests/fixtures/github/` are recorded, cut to the fields in use.
 
@@ -248,6 +250,33 @@ Failure rate by week (UTC, from Monday; the last one may be incomplete)
   2026-12-28  tests: 0.0% (0 of 6050)    jobs: 0.0% (0 of 70)
 ```
 
+### Keep it every day
+
+[`history.yml`](.github/workflows/history.yml) collects every day into the newest copy of the release `history`, checks it, adds the new copy and publishes the dashboard on GitHub Pages. Before it saves anything, it runs:
+
+```bash
+uv run flakiness verify --db flakiness.db --previous previous.db
+```
+
+```text
+Nothing lost: 628 runs (0 new), 69618 executions (0 new)
+```
+
+Everything of the earlier copy has to be in the new one, unchanged; only the name of a repository may differ. When it is not, the command says what is missing (`History lost: 1 execution`), ends with `1`, and nothing is saved or published. A damaged file or one with no run also ends with `1`.
+
+The workflow never starts a history by itself. The first copy is made with `collect` and added by hand:
+
+```bash
+gzip --stdout flakiness.db > flakiness-20261230T062300Z.db.gz
+gh release create history flakiness-20261230T062300Z.db.gz --prerelease --latest=false --title "Collected history" --notes "Written by the workflow Daily history. Do not delete."
+```
+
+To use the newest copy on your computer, download them all; the last name is the newest:
+
+```bash
+gh release download history --pattern "flakiness-*.db.gz" --dir copies
+```
+
 ### Look into it in the dashboard
 
 ```bash
@@ -284,7 +313,7 @@ A flaky job does not always have a flaky test: in 6 of the 11 runs where a job f
 
 ### Exit codes
 
-`0` done, `1` something could not be read, collected or stored, `2` invalid usage. Failed or flaky tests do not change the exit code.
+`0` done, `1` something could not be read, collected or stored, or `verify` found a loss, `2` invalid usage. Failed or flaky tests do not change the exit code.
 
 ### Run the tests
 
@@ -299,6 +328,10 @@ uv run pytest -m browser                 # the dashboard in Chromium
 - GitHub deletes artifacts after at most 90 days: what was not collected before that is lost. Runs and jobs stay longer.
 - The runs that GitHub starts for itself (Pages, Dependabot) are not collected.
 - A run is collected only when it ends.
+- The daily run stops when the repository has no activity for 60 days: GitHub turns the schedule off, and it is turned on again by hand. GitHub can also delay or skip a day; the next one collects what is missing.
+- The published page is up to a day late, and a run of the daily workflow itself appears a day after.
+- Only the 7 newest copies of the history are kept.
+- The history of a repository that becomes private, or is deleted, stays in the copies and on the page until someone removes it.
 - A report that was imported by hand and also collected counts twice.
 - `import`: a report with no time and no duration, such as pgTAP, is the same file at every clean run, so repeated runs of it are stored once. `collect` tells them apart by run and attempt.
 - `import`: two files of one folder with the same test are stored as two runs of it, with a warning. Give each part of a run its own `--artifact`.
@@ -325,6 +358,16 @@ uv run pytest -m browser                 # the dashboard in Chromium
 ## 🔄 CI/CD
 
 [`ci.yml`](.github/workflows/ci.yml) runs on every pull request and on `main`, on Linux and Windows: ruff, mypy `--strict`, pytest with at least 90% coverage of lines and branches, and the docs lint. The dashboard is tested in Chromium on Linux. On pull requests it also checks the commit messages and lists existing tests that were changed. The JUnit reports are kept for 90 days, so that the tool can read its own history.
+
+[`history.yml`](.github/workflows/history.yml) runs every day at 06:23 UTC, in three jobs with separate permissions:
+
+| Job | Permission | Does |
+| :--- | :--- | :--- |
+| collect | reads | newest copy, `collect`, `verify`, the page, and the Markdown report in the summary of the run |
+| save | writes the release | adds the new copy, compares it with the file that GitHub stored, and then deletes the ones older than the newest 7 |
+| publish | writes Pages | the dashboard |
+
+When one repository cannot be collected, the rest is saved and published, and the run still ends red.
 
 ---
 

@@ -150,6 +150,46 @@ JOB_STATUS = {
     "timed_out": Status.FAILED,
 }
 
+# How many rows of the attached database "previous" are not here as they were, by what they are.
+# The name of a repository is left out: it can change, and its history moves with it.
+LOST = {
+    "run": "SELECT count(*) FROM ("
+    "SELECT id, workflow, event, branch, commit_sha, tree_sha, created_at"
+    " FROM previous.runs EXCEPT "
+    "SELECT id, workflow, event, branch, commit_sha, tree_sha, created_at"
+    " FROM main.runs)",
+    "attempt": "SELECT count(*) FROM ("
+    "SELECT run_id, number, conclusion, started_at, updated_at"
+    " FROM previous.attempts EXCEPT "
+    "SELECT run_id, number, conclusion, started_at, updated_at"
+    " FROM main.attempts)",
+    "job": "SELECT count(*) FROM ("
+    "SELECT id, run_id, attempt, name, conclusion, started_at, completed_at"
+    " FROM previous.jobs EXCEPT "
+    "SELECT id, run_id, attempt, name, conclusion, started_at, completed_at"
+    " FROM main.jobs)",
+    "artifact": "SELECT count(*) FROM ("
+    "SELECT id, run_id, attempt, name, created_at, state, detail"
+    " FROM previous.artifacts EXCEPT "
+    "SELECT id, run_id, attempt, name, created_at, state, detail"
+    " FROM main.artifacts)",
+    "report": "SELECT count(*) FROM ("
+    "SELECT id, workflow, artifact, sha256, path, reported_at, imported_at, run_id, attempt"
+    " FROM previous.reports EXCEPT "
+    "SELECT id, workflow, artifact, sha256, path, reported_at, imported_at, run_id, attempt"
+    " FROM main.reports)",
+    "test": "SELECT count(*) FROM ("
+    "SELECT id, workflow, artifact, suite, project, class_name, name, occurrence"
+    " FROM previous.tests EXCEPT "
+    "SELECT id, workflow, artifact, suite, project, class_name, name, occurrence"
+    " FROM main.tests)",
+    "execution": "SELECT count(*) FROM ("
+    "SELECT report_id, test_id, status, duration, message, failed_tries"
+    " FROM previous.executions EXCEPT "
+    "SELECT report_id, test_id, status, duration, message, failed_tries"
+    " FROM main.executions)",
+}
+
 
 class StoreError(Exception):
     """The database cannot be used."""
@@ -390,6 +430,29 @@ class Store:
     def count_executions(self) -> int:
         with self._errors("cannot be read"):
             return self._number("SELECT count(*) FROM executions")
+
+    def problems(self) -> list[str]:
+        """What is damaged in the file. Empty when it is healthy."""
+        with self._errors("cannot be read"):
+            checked = self._db.execute("PRAGMA integrity_check").fetchall()
+            broken = self._db.execute("PRAGMA foreign_key_check").fetchall()
+        tables = dict.fromkeys(row[0] for row in broken)
+        return [
+            *(str(row[0]) for row in checked if row[0] != "ok"),
+            *(f"broken reference in {table}" for table in tables),
+        ]
+
+    def lost_since(self, previous: Path) -> dict[str, int]:
+        """How many rows of an earlier copy are not here, or changed. It upgrades that copy."""
+        with Store(previous):
+            pass
+        with self._errors("cannot be compared"):
+            self._db.execute("ATTACH DATABASE ? AS previous", (str(previous.absolute()),))
+            try:
+                lost = {noun: self._number(query) for noun, query in LOST.items()}
+            finally:
+                self._db.execute("DETACH DATABASE previous")
+        return {noun: number for noun, number in lost.items() if number}
 
     def _add_reports(self, source: Source, reports: Iterable[LoadedReport]) -> ImportResult:
         new_reports = known_reports = new_executions = 0

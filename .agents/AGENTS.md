@@ -206,7 +206,8 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 - An assumption about a library or the system → try it on the real thing: `os.walk` was assumed to skip Windows junctions and turned 5 tests into 320. 2026-12-28, PR #1.
 - Headless Edge follows the theme of the system → to see the other one, change the media query in a copy of the page. 2026-12-29, PR #6.
 - A green suite does not prove that a rule is tested → break the rule in a copy of the code and see a test fail: the review of v0.4 found 5 behaviors that no test held. 2026-12-28, PR #5.
-- A green browser suite does not prove the look → open the page with real data: a CSS rule had painted every failure green, and only the picture showed it. 2026-12-29, v0.6.
+- A green browser suite does not prove the look → open the page with real data: a CSS rule had painted every failure green, and only the picture showed it. 2026-12-29, PR #7.
+- The browser suite is slow in one process → run each file of `tests/browser/` in its own process, at the same time: 25 s became 15 s. 2026-12-29, PR #7.
 
 ### 1.7 Inspection tools `[R-TOOLS]`
 | Tool | Use |
@@ -218,7 +219,7 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 |---|---|
 | `No module named 'click'` | Typer 0.30 no longer depends on Click: import `Result` and `CliRunner` from `typer.testing`. 2026-12-28 |
 | a test of a usage error (exit 2) is green here and red on GitHub Actions | Typer colors the message there, also inside `--option`: compare with `unstyle(...)` of `tests/test_cli.py`; `GITHUB_ACTIONS=true uv run pytest` shows it here. 2026-12-29, PR #6 |
-| a Playwright test reads the old screen after a click | the screen changes after `hashchange`: use `expect(...)`, which waits, never `inner_text()` in an `assert`. 2026-12-29, v0.6 |
+| a Playwright test reads the old screen after a click | the screen changes after `hashchange`: use `expect(...)`, which waits, never `inner_text()` in an `assert`. 2026-12-29, PR #7 |
 | ruff `S608` on a query put together from pieces | write each query in full in `store.py`; never silence the rule. 2026-12-28, PR #5 |
 
 
@@ -233,7 +234,7 @@ Required: (1) category; (2) evidence; (3) probable root cause (1 to 3 ranked hyp
 | Durations | only `1,234.5` loses its commas; any other comma is "no duration" | `0,123` became 123 seconds (2026-12-28, PR #1) |
 | SQLite | open the file read-write even to check it | a read-only connection cannot undo a killed import and calls a good database foreign (2026-12-28, review of v0.2) |
 | SQLite | turn `foreign_keys` on after the migrations, with `foreign_key_check` before the commit | a table that others refer to cannot be rebuilt with it on, and it does not change inside a transaction |
-| CSS `:not(.x)` | it adds the weight of a class: prefer plain selectors for a base style | the base color won over the color of each status (2026-12-29, v0.6) |
+| CSS `:not(.x)` | it adds the weight of a class: prefer plain selectors for a base style | the base color won over the color of each status (2026-12-29, PR #7) |
 <!-- /DEV -->
 
 ## 4. System heuristics `[R-UI]`

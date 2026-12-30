@@ -1,3 +1,4 @@
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -572,3 +573,135 @@ def test_failure_messages(tmp_path: Path) -> None:
         store.add(SOURCE, [report])
         bad = Subject("owner/repo", "CI", "bad", "junit", "s", "c")
         assert store.failure_messages() == [FailureMessage(bad, 7, 2, "boom")]
+
+
+def collected(path: Path) -> Path:
+    with with_run(path) as store:
+        store.add_artifact(artifact(1), source(1), ArtifactState.STORED, "", [one_test("1")])
+    return path
+
+
+def two_copies(folder: Path) -> tuple[Path, Path]:
+    """As in the daily run: the new database starts as a copy of the old one."""
+    old = collected(folder / "old.db")
+    return old, Path(shutil.copy(old, folder / "new.db"))
+
+
+def change(path: Path, statement: str) -> None:
+    """By hand: the tool has no way to lose a row."""
+    connection = sqlite3.connect(path)
+    with connection:
+        connection.execute(statement)
+    connection.close()
+
+
+def test_healthy_database_has_no_problem(tmp_path: Path) -> None:
+    with Store(collected(tmp_path / "a.db")) as store:
+        assert store.problems() == []
+
+
+def test_broken_reference_is_a_problem(tmp_path: Path) -> None:
+    file = tmp_path / "a.db"
+    with Store(file) as store:
+        store.add(SOURCE, [one_test("1"), one_test("2")])
+    change(file, "DELETE FROM tests")
+    with Store(file) as store:
+        # Two executions, one table.
+        assert store.problems() == ["broken reference in executions"]
+
+
+def test_value_that_the_database_refuses_is_a_problem(tmp_path: Path) -> None:
+    file = collected(tmp_path / "a.db")
+    connection = sqlite3.connect(file)
+    with connection:
+        connection.execute("PRAGMA ignore_check_constraints = ON")
+        connection.execute("UPDATE executions SET status = 'other'")
+    connection.close()
+    with Store(file) as store:
+        assert store.problems() == ["CHECK constraint failed in executions"]
+
+
+def test_damaged_database_is_never_healthy(tmp_path: Path) -> None:
+    file = collected(tmp_path / "a.db")
+    content = file.read_bytes()
+    file.write_bytes(content[:8192] + b"\xff" * (len(content) - 8192))
+    try:
+        with Store(file) as store:
+            found = store.problems()
+    except StoreError as error:
+        found = [str(error)]
+    assert found
+
+
+def test_nothing_is_lost_when_history_grows(tmp_path: Path) -> None:
+    old, new = two_copies(tmp_path)
+    with Store(new) as store:
+        store.add_artifact(artifact(2), source(2), ArtifactState.STORED, "", [one_test("2")])
+        assert store.lost_since(old) == {}
+        # The other file is let go: a second look works.
+        assert store.lost_since(old) == {}
+
+
+@pytest.mark.parametrize(
+    ("statement", "lost"),
+    [
+        ("DELETE FROM executions", {"execution": 1}),
+        ("UPDATE executions SET status = 'failed'", {"execution": 1}),
+        ("UPDATE reports SET sha256 = 'other'", {"report": 1}),
+        ("DELETE FROM jobs", {"job": 2}),
+        ("UPDATE jobs SET conclusion = 'success' WHERE id = 70", {"job": 1}),
+        ("UPDATE artifacts SET state = 'expired'", {"artifact": 1}),
+        ("UPDATE attempts SET conclusion = 'success' WHERE number = 1", {"attempt": 1}),
+        # What decides the evidence, the rates and the identity.
+        ("UPDATE runs SET tree_sha = 'other'", {"run": 1}),
+        ("UPDATE attempts SET started_at = 'other' WHERE number = 2", {"attempt": 1}),
+        ("UPDATE reports SET attempt = 2", {"report": 1}),
+        ("UPDATE tests SET name = 'other'", {"test": 1}),
+        ("UPDATE executions SET failed_tries = 5", {"execution": 1}),
+        ("UPDATE executions SET duration = NULL", {"execution": 1}),
+        ("UPDATE executions SET message = 'other'", {"execution": 1}),
+    ],
+)
+def test_lost_rows_are_counted(tmp_path: Path, statement: str, lost: dict[str, int]) -> None:
+    old, new = two_copies(tmp_path)
+    change(new, statement)
+    with Store(new) as store:
+        assert store.lost_since(old) == lost
+
+
+def test_everything_is_lost_in_an_empty_database(tmp_path: Path) -> None:
+    old = collected(tmp_path / "old.db")
+    with Store(tmp_path / "new.db") as store:
+        assert list(store.lost_since(old).items()) == [
+            *(("run", 1), ("attempt", 2), ("job", 2), ("artifact", 1)),
+            *(("report", 1), ("test", 1), ("execution", 1)),
+        ]
+
+
+def test_renamed_repository_loses_nothing(tmp_path: Path) -> None:
+    old, new = two_copies(tmp_path)
+    with Store(new) as store:
+        store.add_repository(Repository(1, "owner/new", "main"))
+        assert store.lost_since(old) == {}
+
+
+def test_previous_database_of_an_older_version_is_compared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old, new = tmp_path / "old.db", collected(tmp_path / "new.db")
+    with monkeypatch.context() as patch:
+        patch.setattr("flakiness.store.MIGRATIONS", MIGRATIONS[:2])
+        with with_run(old):
+            pass
+    with Store(new) as store:
+        assert store.lost_since(old) == {}
+    assert rows(old, "PRAGMA user_version") == [(len(MIGRATIONS),)]
+
+
+def test_previous_file_that_is_not_a_database(tmp_path: Path) -> None:
+    (tmp_path / "old.db").write_text("<testsuite/>" * 200, encoding="utf-8")
+    with (
+        Store(collected(tmp_path / "new.db")) as store,
+        pytest.raises(StoreError, match=r"old\.db is not a flakiness database"),
+    ):
+        store.lost_since(tmp_path / "old.db")

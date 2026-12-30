@@ -75,6 +75,8 @@ def test_config_of_this_repository_is_valid() -> None:
     targets = {target.name: target for target in read_config(ROOT / "flakiness.toml")}
     assert len(targets) == 10
     assert "Commit messages*" in targets["Kal9941/app-save-the-stickman"].ignore_jobs
+    # They depend on the GitHub API, not on the code.
+    assert "Daily history*" in targets["Kal9941/ci-flakiness-analyzer"].ignore_jobs
 
 
 def test_no_job_to_ignore(tmp_path: Path) -> None:

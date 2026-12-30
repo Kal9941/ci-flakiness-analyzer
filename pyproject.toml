@@ -1,6 +1,6 @@
 [project]
 name = "ci-flakiness-analyzer"
-version = "0.6.0"
+version = "0.7.0"
 description = "Reads test reports of CI runs to find flaky and slow tests"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
