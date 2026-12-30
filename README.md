@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![AI Governance](https://img.shields.io/badge/AI%20Governance-ACF-blueviolet?style=for-the-badge)](#-ai-agent-governance-agents)
 
-> **498 tests** · command line and a page that works offline · collects runs, jobs and JUnit reports from GitHub Actions, keeps the history in SQLite, finds the tests and jobs that fail and pass on the same code and the tests that are slow, and shows it in a dashboard for QA, as text, Markdown or HTML. <!-- R-COUNT -->
+> **523 tests** · command line and a page that works offline · collects runs, jobs and JUnit reports from GitHub Actions, keeps the history in SQLite, finds the tests and jobs that fail and pass on the same code and the tests that are slow, and shows it in a dashboard for QA, as text, Markdown or HTML. <!-- R-COUNT -->
 
 **Status: v0.6.** It collects the history of GitHub Actions into a database and writes a dashboard for QA: what needs a look, why, what it said when it failed, and whether one test or the whole environment broke. The same findings also come as a report in the terminal, in Markdown or in HTML. What is planned is marked as planned.
 
@@ -22,7 +22,7 @@
 | **States no rate from little data** | under 10 executions it says "insufficient data" | the load test of one repository failed 9 of 41 times, but its flip rate is not shown: it ran only 8 times on the default branch |
 | **Finds slow tests** | the median of the last 10 executions against the other tests of the same report, and against the 10 before | 1,976 tests with enough executions: 59 slow, the same as a separate script, and 1 of 1,197 slower (4.87 s to 7.45 s) (2026-12-29) |
 | **From a failure to its cause** | one page with four connected screens: home, test or job, run, patterns | the real history (4,661 tests, 131 jobs) is a file of 3.4 MB that opens in 0.3 s and answers a search in 30 ms; its counts and 21 maps are the same as in a separate script (2026-12-29) |
-| **One page, no network** | style, font, data and script inside the file; a security policy in the page refuses anything from outside and any other script | 93 browser tests, all from disk: axe-core with no serious problem in light and dark, 360 px, keyboard only |
+| **One page, no network** | style, font, data and script inside the file; a security policy in the page refuses anything from outside and any other script | 96 browser tests, all from disk: axe-core with no serious problem in light and dark, 360 px, keyboard only |
 | **Collects only what is new** | each run, attempt, job and artifact is stored once, on its own; an interrupted collection continues from there | 10 repositories: 625 runs, 541 artifacts, 69,022 results. The second collection downloaded no artifact and found the one run that ended in between. Reading the lists of the 10 repositories takes 44 requests (2026-12-28) |
 | **Puts each report in its attempt** | by the time the artifact was created; copied jobs are dropped by name and start time | 541 of 541 artifacts inside the time of their attempt; the test that failed and then passed in one real Cypress run is stored with both results |
 | **Knows the same test in the next run** | identity by repository, workflow, artifact, suite, browser, class, name and position | two consecutive real runs of Playwright, pytest and Cypress: 1,018 results, 509 tests, and the second run added no new test (2026-12-28) |
@@ -116,12 +116,12 @@ Tools: Python 3.13, uv, Typer, httpx, Jinja2 and SQLite; tested with pytest, Hyp
 | `tests/test_detector.py` | 28 | evidence, what is not evidence, rates, durations, order; 3 properties |
 | `tests/test_speed.py` | 29 | limits of slow and slower, what is left out, order; 3 properties |
 | `tests/browser/test_access.py` | 43 | axe-core on each screen, 360 px, 44 px controls, keyboard, reduced motion, forced colors |
-| `tests/test_dashboard.py` | 37 | states, reasons, messages, patterns, durations of the pipelines |
+| `tests/test_dashboard.py` | 57 | states, reasons, how a run ended, messages, patterns, durations of the pipelines |
 | `tests/browser/test_home.py` | 21 | filters, search, period, empty states, hostile names, no script allowed |
-| `tests/browser/test_detail.py` | 12 | evidence, results, messages, time, the same test in other browsers |
+| `tests/browser/test_detail.py` | 15 | evidence, results, messages, time, the same test in other browsers |
 | `tests/browser/test_run.py` | 9 | what changed between tries, links to GitHub, going back |
 | `tests/browser/test_patterns.py` | 8 | the map, failures per try, long lists, scroll |
-| `tests/test_dashboard_page.py` | 9 | data of the page, escape, security policy, same bytes |
+| `tests/test_dashboard_page.py` | 11 | data of the page, escape, security policy, same bytes |
 | `tests/test_html_report.py` | 18 | nothing loaded from outside, hostile names, charts, empty states |
 | `tests/test_text_report.py` | 15 | slow tests, weeks, percentages, shortened titles |
 | `tests/test_archive.py` | 11 | damaged, encrypted and oversized archives |
@@ -131,7 +131,7 @@ Tools: Python 3.13, uv, Typer, httpx, Jinja2 and SQLite; tested with pytest, Hyp
 | `tests/test_markdown_report.py` | 7 | whole text, escaped names, long lists |
 | `tests/test_analyzer.py` | 5 | totals, ranking, order of the input |
 | `tests/test_loader.py` | 5 | subfolders, skipped files, unreadable files and folders |
-| **Total** | **498** | <!-- R-COUNT --> |
+| **Total** | **523** | <!-- R-COUNT --> |
 
 Reports in `tests/fixtures/real/` are excerpts of real runs. Those in `tests/fixtures/synthetic/` are made up, because the excerpts were taken from runs with no failure. No test uses the network: the answers of the API in `tests/fixtures/github/` are recorded, cut to the fields in use.
 

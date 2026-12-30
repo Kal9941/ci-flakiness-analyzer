@@ -8,6 +8,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from flakiness.dashboard import (
+    Dashboard,
     Item,
     KeyCollision,
     MessageGroup,
@@ -361,3 +362,72 @@ def test_dashboard_of_an_empty_history() -> None:
     got = dashboard([], [], [], [], History(0))
     empty = (got.tests, got.jobs, got.test_patterns, got.job_patterns, got.pipelines, got.runs)
     assert empty == ((),) * 6
+
+
+JOB = Subject("me/app", "CI", "build")
+OTHER = replace(JOB, name="e2e")
+
+
+def ended(results: Sequence[Result], *conclusions: str) -> str:
+    """The headline of run 1, whose attempts ended like this on GitHub."""
+    attempts = [Attempt(n, c, START, START) for n, c in enumerate(conclusions, 1)]
+    run = StoredRun(1, "me/app", "CI", "push", "main", START, tuple(attempts))
+    tests = [r for r in results if r.subject.artifact]
+    jobs = [r for r in results if not r.subject.artifact]
+    built: Dashboard = dashboard(tests, jobs, [run], [], History(1))
+    return built.endings[0]
+
+
+def tried(subject: Subject, statuses: str) -> list[Result]:
+    return history(subject, statuses, retried=True)
+
+
+@pytest.mark.parametrize(
+    ("results", "conclusions", "headline"),
+    [
+        (tried(JOB, "P"), ["success"], "Everything passed"),
+        (tried(JOB, "S"), ["success"], "Everything was skipped"),
+        (tried(JOB, "FP"), ["failure", "success"], "Passed on try 2, with the same code"),
+        # The failure was in a job that is not compared.
+        (tried(JOB, "PP"), ["failure", "success"], "Passed on try 2, with the same code"),
+        (tried(JOB, "F") + tried(OTHER, "F"), ["failure"], "2 jobs ended in failure"),
+        # Only the first job was tried again.
+        (tried(JOB, "FP") + tried(OTHER, "F"), ["failure"] * 2, "1 job ended in failure"),
+        (tried(JOB, "P") + tried(TEST, "F"), ["failure"], "1 test ended in failure"),
+        # The run does not depend on it.
+        (tried(JOB, "F"), ["success"], "1 job ended in failure"),
+        # The second try left no report.
+        (
+            tried(JOB, "FP") + tried(TEST, "F"),
+            ["failure", "success"],
+            "Passed on try 2, with the same code",
+        ),
+        (tried(JOB, "P") + tried(OTHER, "S"), ["cancelled"], "Cancelled on GitHub"),
+        (tried(JOB, "FS"), ["failure", "cancelled"], "Cancelled on GitHub"),
+        (tried(JOB, "P"), ["failure"], "Failed on GitHub, but not in a job or test compared here"),
+        (
+            tried(JOB, "P"),
+            ["startup_failure"],
+            "Failed on GitHub, but not in a job or test compared here",
+        ),
+        (tried(JOB, "FP") + tried(TEST, "F"), ["failure"] * 2, "Failed on GitHub"),
+        (tried(JOB, "P"), ["action_required"], "Ended as action required on GitHub"),
+        ([], ["failure"], "Nothing to compare in this run"),
+    ],
+)
+def test_headline_of_a_run(results: list[Result], conclusions: list[str], headline: str) -> None:
+    assert ended(results, *conclusions) == headline
+
+
+@pytest.mark.parametrize(
+    ("results", "advice"),
+    [
+        (history(TEST, "PP"), "The last 2 tries are clean."),
+        (history(TEST, "PP", tries=2), "But 1 test passed only after a failed try."),
+        (history(TEST, "SS"), "Nothing ran in the last 2 tries: everything was skipped."),
+        (history(TEST, "S"), "Nothing ran in the last try: everything was skipped."),
+    ],
+)
+def test_pattern_without_failures_says_what_happened(results: list[Result], advice: str) -> None:
+    (pattern,) = patterns(built(results), "test")
+    assert (pattern.headline, pattern.advice) == ("No failure lately", advice)

@@ -13,8 +13,8 @@
 
   // A result: [place of the run, attempt, letter, seconds, failed tries].
   const [RUN, TRY, STATUS, SECONDS, FAILED_TRIES] = [0, 1, 2, 3, 4];
-  // A run: [id, repository, workflow, event, branch, time].
-  const [ID, REPOSITORY, WORKFLOW, EVENT, BRANCH, TIME] = [0, 1, 2, 3, 4, 5];
+  // A run: [id, repository, workflow, event, branch, time, [attempt, its start] of each, headline].
+  const [ID, REPOSITORY, TIME, STARTS] = [0, 1, 5, 6];
 
   const STATES = {
     flaky: ["f", "Flaky"],
@@ -82,7 +82,7 @@
       ),
     );
   const tag = (letter, text) => el("span", { class: `tag ${letter}` }, icon(letter), text);
-  const stateTag = (item) => tag(...STATES[item.state]);
+  const stateTag = (item) => (item.ran ? tag(...STATES[item.state]) : tag("s", "Never ran"));
 
   // ---- Words.
 
@@ -91,7 +91,10 @@
   const noun = () => view.kind.slice(0, -1);
   const date = (time) =>
     new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-  const runTime = (result) => Date.parse(DATA.runs[result[RUN]][TIME]);
+  // When the attempt started: it can be days after the run.
+  const STARTED = DATA.runs.map((run) => new Map(run[STARTS]));
+  const runTime = ([place, attempt]) =>
+    Date.parse(STARTED[place].get(attempt) ?? DATA.runs[place][TIME]);
   const word = (result) =>
     result[STATUS] === "r" ? `passed after ${tries(result[FAILED_TRIES])}` : WORDS[result[STATUS]];
   const tries = (number) => `${number} failed ${number === 1 ? "try" : "tries"}`;
@@ -106,7 +109,9 @@
 
   // ---- Filters.
 
-  const NEWEST = DATA.runs.length ? Date.parse(DATA.runs[DATA.runs.length - 1][TIME]) : 0;
+  const NEWEST = DATA.runs
+    .flatMap((run) => [run[TIME], ...run[STARTS].map(([, start]) => start)])
+    .reduce((newest, time) => Math.max(newest, Date.parse(time)), 0);
   const inPeriod = (item) =>
     view.days
       ? item.results.filter((result) => NEWEST - runTime(result) < view.days * DAY)
@@ -696,7 +701,7 @@
             "h3",
             {},
             group.count === 1 ? "Once, on " : `${group.count} times, last on `,
-            el("a", { href: runAddress(group.run) }, date(DATA.runs[group.run][TIME])),
+            el("a", { href: runAddress(group.run) }, date(runTime([group.run, group.attempt]))),
           ),
           el("pre", { tabindex: 0 }, group.text),
         ),
@@ -743,22 +748,24 @@
 
   function siblings(item) {
     if (!item.siblings.length) return null;
-    const others = item.siblings.map((key) => BY_KEY.test.get(key));
+    const others = item.siblings.map(([key, name]) => [BY_KEY.test.get(key), name]);
+    const letter = (other) => (other.ran ? STATES[other.state][0] : "s");
+    const words = (other) => {
+      if (!other.ran) return "never ran";
+      if (other.failed) return `failed ${other.failed} of ${other.ran}`;
+      return isFlaky(other) ? "passed only after failed tries" : `never failed in ${other.ran}`;
+    };
     return el(
       "section",
       { class: "card", id: "siblings" },
       el("h3", {}, "The same test elsewhere"),
-      others.map((other) =>
+      others.map(([other, name]) =>
         el(
           "div",
           { class: "try" },
-          icon(other.failed ? "f" : "p"),
-          el("a", { href: address(other, "tests") }, other.report),
-          el(
-            "span",
-            { class: "mute" },
-            other.failed ? `failed ${other.failed} of ${other.ran}` : `never failed in ${other.ran}`,
-          ),
+          icon(letter(other)),
+          el("a", { href: address(other, "tests") }, name),
+          el("span", { class: "mute" }, words(other)),
         ),
       ),
     );
@@ -767,14 +774,14 @@
   // ---- A run.
 
   function run(place) {
-    const [id, repository, workflow, event, branch, time] = DATA.runs[place];
+    const [id, repository, workflow, event, branch, time, starts, ending] = DATA.runs[place];
     const here = (kind) =>
       DATA[kind].items
         .map((item) => ({ item, results: item.results.filter((r) => r[RUN] === place) }))
         .filter(({ results }) => results.length);
     const [jobs, tests] = [here("jobs"), here("tests")];
     const numbers = [...jobs, ...tests].flatMap(({ results }) => results.map((r) => r[TRY]));
-    const attempts = [...new Set(numbers)].sort((a, b) => a - b);
+    const attempts = [...new Set([...numbers, ...starts.map(([number]) => number)])].sort((a, b) => a - b);
     const github = `https://github.com/${repository}/actions/runs/${id}`;
     const restless = tests.filter(({ results }) => results.some((r) => "fr".includes(r[STATUS])));
     return [
@@ -785,7 +792,7 @@
         el(
           "div",
           {},
-          el("h1", {}, ending(jobs, tests, attempts)),
+          el("h1", {}, ending),
           el("p", { class: "lead" }, `${short(repository)} · ${workflow}`),
           el(
             "p",
@@ -812,23 +819,9 @@
   const failed = (results) => results.some((r) => r[STATUS] === "f");
   const changed = (results) => failed(results) && results.some((r) => "pr".includes(r[STATUS]));
 
-  function ending(jobs, tests, attempts) {
-    const last = ({ results }) => results.filter((r) => r[STATUS] !== "s").at(-1)?.[STATUS];
-    const all = [...jobs, ...tests];
-    for (const [found, name] of [
-      [jobs, "job"],
-      [tests, "test"],
-    ]) {
-      const bad = found.filter((one) => last(one) === "f").length;
-      if (bad) return `${count(bad, name)} ended in failure`;
-    }
-    if (!all.length) return "Nothing to compare in this run";
-    if (all.some(({ results }) => failed(results)))
-      return `Passed on try ${attempts.at(-1)}, with the same code`;
-    return all.some(last) ? "Everything passed" : "Everything was skipped";
-  }
-
   function attemptsTable(id, title, found, attempts, github) {
+    // A test can also be missing because its report is.
+    const missing = id === "jobs" ? "not repeated" : "no result";
     const order = ({ results }) => (changed(results) ? 0 : failed(results) ? 1 : 2);
     const sorted = found.map((one, n) => [order(one), n, one]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     return el(
@@ -871,7 +864,7 @@
                 return el(
                   "td",
                   {},
-                  result ? bubble(result) : el("span", { class: "mute" }, "not repeated"),
+                  result ? bubble(result) : el("span", { class: "mute" }, missing),
                 );
               }),
             ),

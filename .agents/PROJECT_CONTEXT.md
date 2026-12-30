@@ -21,9 +21,9 @@ Command-line tool that reads the test history of GitHub Actions, stores it in SQ
 
 | Type | Qty | Scope | Notes |
 |---|---|---|---|
-| unit | 405 | `tests/test_*.py` | 2 start a real process, 10 use Hypothesis, none uses the network |
-| browser | 93 | `tests/browser/` | Chromium, page opened from disk; only with `-m browser`; Linux only in CI |
-| **Total** | **498** | | <!-- R-COUNT --> |
+| unit | 427 | `tests/test_*.py` | 2 start a real process, 10 use Hypothesis, none uses the network |
+| browser | 96 | `tests/browser/` | Chromium, page opened from disk; only with `-m browser`; Linux only in CI |
+| **Total** | **523** | | <!-- R-COUNT --> |
 
 > Tests only, every type included. One row per type; with one row per file, add a `Subtotal <type>` row for each type. The Total row is the source of the count (`AGENTS.md` `[R-COUNT]`).
 
@@ -100,8 +100,10 @@ docs/      design, plans and the image of the README (made-up data)
 
 ## 9. Dashboard
 - Design, words and limits of each screen: `docs/superpowers/specs/2026-12-29-v0.6-dashboard-design.md`.
-- Words: Flaky = confirmed, Maybe flaky = probable, Failed only, Slower, Slow, Not enough data, Steady; try = attempt. Every sentence with a conclusion comes from `dashboard.py`.
+- Words: Flaky = confirmed, Maybe flaky = probable, Failed only, Getting slower, Slow, Healthy, Never ran, Not enough data; try = attempt. Every sentence with a conclusion comes from `dashboard.py`.
 - Data enters the page only through `el()`, as text nodes; the policy allows one script, by its SHA-256.
+- Headline of a run: "Everything passed" and "Passed on try N" only when GitHub says `success`: a run can be red or cancelled with every compared job green. A test with no report in the last try does not decide it.
+- A date is the start of the attempt, which can be days after the run.
 - Status: always a shape or a word next to the color. Failed is taller and has a ×, also in forced colors.
 - Stable ids `[R-TESTID]`: `kind-jobs`, `kind-tests`, `start`, `list`, `summary`, `ring`, `text`, `show`, `show-…`, `more-filters`, `repository`, `workflow`, `report`, `days`, `pipeline` (Home); `results`, `facts`, `evidence`, `messages`, `seconds`, `siblings` (test or job); `jobs`, `tests`, `totals` (run); `pattern`, `map-box`, `map` (Patterns); `main`, `data`.
 - After a change of the look: `uv run pytest -m browser`, and open the page with real data. The tests do not see everything.
@@ -124,10 +126,10 @@ docs/      design, plans and the image of the README (made-up data)
 | `tests/test_text_report.py` | whole text | 15 | speed, weeks, percentages, titles | — |
 | `tests/test_markdown_report.py` | Markdown | 7 | tables, escape, limits | — |
 | `tests/test_html_report.py` | page | 18 | no network, escape, charts | — |
-| `tests/test_dashboard.py` | dashboard data | 37 | states, reasons, patterns | — |
-| `tests/test_dashboard_page.py` | dashboard page | 9 | data, escape, policy | — |
+| `tests/test_dashboard.py` | dashboard data | 57 | states, reasons, how a run ended, patterns | — |
+| `tests/test_dashboard_page.py` | dashboard page | 11 | data, escape, policy | — |
 | `tests/browser/test_home.py` | Home | 21 | filters, search, empty states | — |
-| `tests/browser/test_detail.py` | test or job | 12 | evidence, messages, time | — |
+| `tests/browser/test_detail.py` | test or job | 15 | evidence, messages, time | — |
 | `tests/browser/test_run.py` | run | 9 | tries, links, going back | — |
 | `tests/browser/test_patterns.py` | map | 8 | failures by test and try | — |
 | `tests/browser/test_access.py` | access | 43 | axe-core, 360 px, keyboard, colors | — |
@@ -157,10 +159,10 @@ docs/      design, plans and the image of the README (made-up data)
 | 15 | `tests/test_text_report.py` | 8 functions, 15 cases | whole text, nothing found, too few executions, long lists, no result, no run, percentages (5), Mocha titles (4) |
 | 16 | `tests/test_markdown_report.py` | 7 functions | whole text, escape, hostile name, both medians, long lists, no run, no result |
 | 17 | `tests/test_html_report.py` | 13 functions, 18 cases | nothing loaded, document, whole report, charts, bar of each week, chart with no rate, hostile names, every row, no run, nothing found, same bytes, bars (7) |
-| 18 | `tests/test_dashboard.py` | 19 functions, 37 cases | state and reason, order, facts, key, grouped messages, patterns (one item, the environment, none; 40 tries), median of the attempts that passed |
-| 19 | `tests/test_dashboard_page.py` | 9 functions | hostile text, policy and hash of the script, no other address, data of tests, runs and patterns, same bytes |
+| 18 | `tests/test_dashboard.py` | 21 functions, 57 cases | state and reason, headline of a run (16), no failure (4), order, facts, key, grouped messages, patterns (one item, the environment, none; 40 tries), median of the attempts that passed |
+| 19 | `tests/test_dashboard_page.py` | 11 functions | hostile text, evidence with two different runs, name of the same test elsewhere, policy and hash of the script, no other address, data of tests, runs and patterns, same bytes |
 | 20 | `tests/browser/test_home.py` | 19 functions, 21 cases | headline, cards, older failures, search, state, period from the newest run, more filters, more rows, empty states, page with no script |
-| 21 | `tests/browser/test_detail.py` | 12 functions | from Home to GitHub, tries in order, results, messages, chart of the time, other browsers, unknown address |
+| 21 | `tests/browser/test_detail.py` | 15 functions | from Home to GitHub, what never ran, date of a late try, tries in order, results, messages, chart of the time, other browsers, unknown address |
 | 22 | `tests/browser/test_run.py` | 9 functions | passed on another try, what changed first, run with no job or test, links to a try, back keeps filters and place |
 | 23 | `tests/browser/test_patterns.py` | 8 functions | first pattern, other pipeline and kind, column with many failures, rows by failures, 30 rows and more, newest try in sight, no failure, no run |
 | 24 | `tests/browser/test_access.py` | 8 functions, 43 cases | look of each status (10), axe-core on 7 screens in 2 themes and with everything open (16), 360 px (7), 44 px (7), keyboard only, reduced motion, forced colors |

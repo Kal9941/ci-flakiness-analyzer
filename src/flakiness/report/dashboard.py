@@ -12,8 +12,8 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 from markupsafe import Markup
 
 from flakiness.dashboard import TOGETHER, Dashboard, Item, Pattern
-from flakiness.detector import Rate
-from flakiness.models import Result, Status, StoredRun
+from flakiness.detector import CodeEvidence, Rate
+from flakiness.models import Result, Status, StoredRun, Subject
 from flakiness.report.flaky import numbered_title, percent
 from flakiness.report.terminal import count, printable
 
@@ -70,6 +70,7 @@ def _day(time: datetime) -> str:
 
 def payload(dashboard: Dashboard) -> dict[str, Any]:
     """What the script draws. A run is told by its place in the list of runs."""
+    subjects = {test.key: test.subject for test in dashboard.tests}
     places = {run.id: place for place, run in enumerate(dashboard.runs)}
     history, trend = dashboard.overview.history, dashboard.overview.trend
     return {
@@ -80,7 +81,9 @@ def payload(dashboard: Dashboard) -> dict[str, Any]:
             "first": trend.first and _minute(trend.first),
             "last": trend.last and _minute(trend.last),
         },
-        "runs": [_run(run) for run in dashboard.runs],
+        "runs": [
+            _run(run, ending) for run, ending in zip(dashboard.runs, dashboard.endings, strict=True)
+        ],
         "weeks": [week.start.isoformat() for week in trend.weeks],
         "pipelines": [
             {
@@ -91,41 +94,38 @@ def payload(dashboard: Dashboard) -> dict[str, Any]:
             for pipeline in dashboard.pipelines
         ],
         "tests": {
-            "items": [_item(item, places) for item in dashboard.tests],
+            "items": [_item(item, places, subjects) for item in dashboard.tests],
             "patterns": [_pattern(pattern, places) for pattern in dashboard.test_patterns],
             "weeks": [_rate(week.tests) for week in trend.weeks],
         },
         "jobs": {
-            "items": [_item(item, places) for item in dashboard.jobs],
+            "items": [_item(item, places, {}) for item in dashboard.jobs],
             "patterns": [_pattern(pattern, places) for pattern in dashboard.job_patterns],
             "weeks": [_rate(week.jobs) for week in trend.weeks],
         },
     }
 
 
-def _run(run: StoredRun) -> list[object]:
+def _run(run: StoredRun, ending: str) -> list[object]:
     names = (run.repository, run.workflow, run.event, run.branch)
-    return [run.id, *names, _minute(run.created_at)]
+    starts = [[attempt.number, _minute(attempt.started_at)] for attempt in run.attempts]
+    return [run.id, *names, _minute(run.created_at), starts, ending]
 
 
 def _minute(time: datetime) -> str:
     return f"{time.astimezone(UTC):%Y-%m-%dT%H:%MZ}"
 
 
-def _item(item: Item, places: Mapping[int, int]) -> dict[str, Any]:
+def _item(item: Item, places: Mapping[int, int], subjects: Mapping[str, Subject]) -> dict[str, Any]:
     subject, finding = item.subject, item.finding
     runs = [places[run.run_id] for run in finding.runs] if finding else []
-    pairs = (
-        [[places[code.failed[-1]], places[code.passed[-1]]] for code in finding.codes]
-        if finding
-        else []
-    )
+    pairs = [[places[run] for run in _two_runs(code)] for code in finding.codes] if finding else []
     found: dict[str, Any] = {
         "key": item.key,
         "name": numbered_title(subject),
         "repository": subject.repository,
         "workflow": subject.workflow,
-        "report": printable(" · ".join(p for p in (subject.artifact, subject.project) if p)),
+        "report": _report(subject),
         "state": item.state.value,
         "reason": item.reason,
         "failed": item.failures.count,
@@ -138,11 +138,32 @@ def _item(item: Item, places: Mapping[int, int]) -> dict[str, Any]:
             {"count": g.count, "run": places[g.run_id], "attempt": g.attempt, "text": g.text}
             for g in item.messages
         ],
-        "siblings": list(item.siblings),
+        "siblings": [[other, _elsewhere(subjects[other], subject)] for other in item.siblings],
     }
     if item.slow:
         found["median"] = round(item.slow.median, 2)
     return found
+
+
+def _report(subject: Subject) -> str:
+    return printable(" · ".join(p for p in (subject.artifact, subject.project) if p))
+
+
+def _elsewhere(other: Subject, here: Subject) -> str:
+    """Where the same test also runs: its report, and what else is not the same."""
+    workflow = other.workflow if other.workflow != here.workflow else ""
+    suite = (other.suite or "no suite") if other.suite != here.suite else ""
+    return " · ".join(p for p in (printable(workflow), _report(other), printable(suite)) if p)
+
+
+def _two_runs(code: CodeEvidence) -> tuple[int, int]:
+    """The newest failure, and another run that passed. Evidence has at least two runs."""
+    return next(
+        (failed, passed)
+        for failed in reversed(code.failed)
+        for passed in reversed(code.passed)
+        if failed != passed
+    )
 
 
 def _newest[T](evidence: Sequence[T]) -> list[T]:

@@ -99,7 +99,12 @@ def test_payload_of_the_rest() -> None:
         **{"runs": 3, "ignored": 2, "imported": 1},
         **{"first": "2026-12-02T09:31Z", "last": "2026-12-03T09:31Z"},
     }
-    assert data["runs"][0] == [1, "me/app", "CI", "push", "main", "2026-12-02T09:30Z"]
+    assert data["runs"][0] == [
+        *(1, "me/app", "CI", "push", "main", "2026-12-02T09:30Z"),
+        # The start of each attempt.
+        [[1, "2026-12-02T09:30Z"], [2, "2026-12-02T09:30Z"]],
+        "Passed on try 2, with the same code",
+    ]
     assert data["weeks"] == ["2026-11-30"]
     assert data["tests"]["weeks"] == [[1, 3, None, "Not enough data"]]
     assert data["pipelines"] == [{"repository": "me/app", "workflow": "CI", "minutes": [3.0]}]
@@ -126,6 +131,32 @@ def test_evidence_shows_the_newest_five_runs() -> None:
     assert by_name["UI tests"]["retried"] == {"runs": [6, 5, 4, 3, 2], "more": 2}
     # The newest failure and the newest pass of that code.
     assert by_name[f"s > {NAME} [firefox]"]["same"] == {"pairs": [[2, 3]], "more": 0}
+
+
+def test_evidence_of_the_same_code_has_two_runs() -> None:
+    """Also when every run of that code failed and passed."""
+    statuses = ((1, Status.FAILED), (2, Status.PASSED))
+    results = [replace(result(JOB, n, *one), tree="t") for n in (1, 2) for one in statuses]
+    runs = [run(number, "failure", "success") for number in (1, 2)]
+    (job,) = payload(dashboard([], results, runs, [], History(2)))["jobs"]["items"]
+    assert job["same"]["pairs"] == [[1, 0]]
+
+
+def test_the_same_test_elsewhere_has_a_name_of_its_own() -> None:
+    base = replace(TEST, name="pays", class_name="Checkout")
+    others = [
+        replace(base, project="webkit"),
+        replace(base, workflow="Nightly"),
+        replace(base, suite="other"),
+    ]
+    results = [result(subject, 1, 1, Status.PASSED) for subject in (base, *others)]
+    data = payload(dashboard(results, [], [run(1, "success")], [], History(1)))
+    by_key = {item["key"]: item for item in data["tests"]["items"]}
+    assert dict(by_key[key(base)]["siblings"]) == {
+        key(others[0]): "junit · webkit",
+        key(others[1]): "Nightly · junit · firefox",
+        key(others[2]): "junit · firefox · other",
+    }
 
 
 def test_hostile_text_stays_text() -> None:

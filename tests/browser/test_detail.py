@@ -1,10 +1,14 @@
 import re
+from dataclasses import replace
+from datetime import timedelta
 
 from playwright.sync_api import Page, expect
 
-from flakiness.dashboard import Item
+from flakiness.dashboard import Item, dashboard, key
+from flakiness.overview import History
 from tests.browser.conftest import OpenPage
-from tests.browser.history import HOSTILE, SAID, synthetic
+from tests.browser.history import HOSTILE, SAID, START, job, results, runs, synthetic
+from tests.browser.history import test as case
 
 DATA = synthetic()
 
@@ -127,3 +131,46 @@ def test_no_screen_shows_a_missing_value(open_page: OpenPage) -> None:
         assert not broken.search(text), one
         assert "We could not find that" not in text, one
         page.evaluate("document.activeElement.blur()")
+
+
+def test_state_of_the_same_test_elsewhere(open_page: OpenPage) -> None:
+    browsers = {"chrome": "P", "firefox": "R", "webkit": "S", "edge": "F"}
+    found = [
+        r
+        for browser, letter in browsers.items()
+        for r in results(case("pays", browser), range(21, 23), {21: letter, 22: letter})
+    ]
+    stored = [run for run in runs() if run.id in (21, 22)]
+    page = open_page(
+        f"#test-{key(case('pays', 'chrome'))}", dashboard(found, [], stored, [], History(2))
+    )
+    lines = page.locator("#siblings .try")
+    assert [text.replace("\n", " ") for text in lines.all_inner_texts()] == [
+        "junit-ui · edge failed 2 of 2",
+        "junit-ui · firefox passed only after failed tries",
+        "junit-ui · webkit never ran",
+    ]
+    marks = lines.locator(".ic").evaluate_all("marks => marks.map(mark => mark.className)")
+    # "Failed only" has the same quiet mark as on the other screens.
+    assert marks == ["ic s", "ic f", "ic s"]
+
+
+def test_what_never_ran_is_not_healthy(open_page: OpenPage) -> None:
+    page = open_page(f"#test-{key(case('later'))}")
+    expect(page.locator(".hero .tag")).to_have_text("Never ran")
+
+
+def test_a_late_try_has_its_own_date(open_page: OpenPage) -> None:
+    (stored,) = [run for run in runs() if run.id == 1]
+    late = replace(stored.attempts[1], started_at=START + timedelta(days=40))
+    stored = replace(stored, attempts=(stored.attempts[0], late))
+    first, second = results(job("deploy"), [1], {1: "FP"})
+    found = [first, replace(second, at=late.started_at)]
+    built = dashboard([], found, [stored], [], History(1))
+    page = open_page(f"#job-{key(job('deploy'))}", built)
+    expect(page.locator("#results a").last).to_have_attribute("title", "14 Nov, try 2: passed")
+    page = open_page("#overview", built)
+    page.get_by_text("More filters").click()
+    page.get_by_label("Period").select_option("7")
+    expect(page.locator("#list .row")).to_have_count(1)
+    expect(page.locator("#list .strip i:not(.n)")).to_have_count(1)
