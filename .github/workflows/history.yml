@@ -1,0 +1,141 @@
+name: Daily history
+
+on:
+  schedule:
+    # Not at the start of an hour, when GitHub delays or drops scheduled runs.
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # Two collections at once would save two different histories.
+  group: history
+  cancel-in-progress: false
+
+defaults:
+  run:
+    # With "pipefail".
+    shell: bash
+
+jobs:
+  collect:
+    name: "Daily history: collect"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      history: ${{ steps.pack.outputs.ready }}
+      page: ${{ steps.page.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen --no-dev
+      - name: Get the newest history
+        # No release or no copy ends here: a new history is never started by itself.
+        run: |
+          gh release download history --pattern 'flakiness-*.db.gz' --dir copies
+          newest=$(printf '%s\n' copies/*.db.gz | sort | tail -n 1)
+          echo "Newest copy: $newest"
+          gunzip --stdout "$newest" > previous.db
+          cp previous.db flakiness.db
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Collect
+        id: collect
+        # What was collected before an error is saved; the last step makes the run red.
+        continue-on-error: true
+        timeout-minutes: 20
+        run: uv run --no-sync flakiness collect --config flakiness.toml --db flakiness.db
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Verify that nothing was lost
+        run: uv run --no-sync flakiness verify --db flakiness.db --previous previous.db
+      - name: Pack
+        id: pack
+        run: |
+          gzip --stdout flakiness.db > "flakiness-$(date -u +%Y%m%dT%H%M%SZ).db.gz"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: history-copy
+          path: flakiness-*.db.gz
+          if-no-files-found: error
+          retention-days: 7
+      - name: Write the page and the summary
+        run: |
+          mkdir site
+          uv run --no-sync flakiness dashboard --db flakiness.db --config flakiness.toml --out site/index.html
+          uv run --no-sync flakiness report --db flakiness.db --config flakiness.toml --format md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          # A second try of this run would add a second artifact with the same name.
+          name: github-pages-${{ github.run_attempt }}
+          path: site
+      - id: page
+        run: echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Every repository was collected
+        if: ${{ !cancelled() && contains(fromJSON('["failure", "cancelled"]'), steps.collect.outcome) }}
+        run: |
+          echo "::error::The collection is not complete: see the step Collect. The next run continues from there."
+          exit 1
+
+  save:
+    name: "Daily history: save"
+    needs: collect
+    # Also after an incomplete collection.
+    if: ${{ !cancelled() && needs.collect.outputs.history == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: history-copy
+          path: new
+      - name: Add the copy of today
+        # An earlier try of this job may have added it: then it is only compared.
+        run: |
+          name=$(basename new/flakiness-*.db.gz)
+          gh release view history --json assets --jq '.assets[].name' > names
+          grep -qxF "$name" names || gh release upload history "new/$name"
+      - name: Compare it with what GitHub stored
+        run: |
+          name=$(basename new/flakiness-*.db.gz)
+          gh release download history --pattern "$name" --dir stored
+          if ! cmp "new/$name" "stored/$name"; then
+            gh release delete-asset history "$name" --yes
+            exit 1
+          fi
+      - name: Keep the newest 7
+        run: |
+          gh release view history --json assets --jq '.assets[].name' > names
+          { grep '^flakiness-.*\.db\.gz$' names || true; } | sort | head -n -7 > old
+          while read -r name; do gh release delete-asset history "$name" --yes; done < old
+
+  publish:
+    name: "Daily history: publish"
+    needs: [collect, save]
+    if: ${{ !cancelled() && needs.save.result == 'success' && needs.collect.outputs.page != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.collect.outputs.page }}

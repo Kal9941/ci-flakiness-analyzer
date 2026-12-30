@@ -160,12 +160,12 @@ Each release is usable alone, ends with a tag, and updates README and limitation
 | Intermediate | **v0.4** Detection | confirmed and probable, flip and failure rates, test and job level | the 7 known fail-then-pass runs are found, or each absence is explained |
 | Advanced | **v0.5** Report | Markdown for the job summary; HTML with overview, weekly trend and slow tests | the page opens from disk with no network |
 | Advanced | **v0.6** QA dashboard | filters, execution grid, test and run pages, heatmap, grouped messages | Playwright tests of the page and axe-core are green |
-| Advanced | **v0.7** Always on | daily run over the 8 repositories, history kept, GitHub Pages | 7 scheduled runs in a row with no lost history |
+| Advanced | **v0.7** Always on | daily run over the 10 repositories of `flakiness.toml`, history kept, GitHub Pages | 7 scheduled runs in a row with no lost history |
 | Complex | **v0.8** Confidence | Wilson interval, insufficient data, quarantine suggestion with its reasons | property tests hold; few executions never enter the list |
 | Complex | **v1.0** Proof | simulator with known flaky tests, precision and recall, mutation testing, real results published | accuracy published with its method, seed and limitations |
 | Complex | **v1.1** In the PR | reusable Action that comments when a failure matches a known flaky test | shown on a real pull request; it never turns a red check green |
 
-**History (v0.7, call):** the SQLite file is an asset of a fixed `history` release, replaced after an integrity check, with the previous copy kept. A binary in git would grow at every run, and the Actions cache can be evicted.
+**History (v0.7, call):** the SQLite file is an asset of a fixed `history` release. Each day adds a copy with its date, after a check that it is healthy and lost nothing, and the newest 7 are kept; a file is never replaced (plan of v0.7, approved by the operator). A binary in git would grow at every run, and the Actions cache can be evicted.
 
 ## 9. Testing
 

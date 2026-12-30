@@ -1,6 +1,6 @@
 # PROJECT_CONTEXT.md — Master Architecture and Domain Context · ci-flakiness-analyzer
 
-> **Updated:** 2026-12-29 · Working rules: `AGENTS.md` · Status and backlog: `ROADMAP.md` · History: `LOGS.md`.
+> **Updated:** 2026-12-30 · Working rules: `AGENTS.md` · Status and backlog: `ROADMAP.md` · History: `LOGS.md`.
 > **How to read:** hot up to `<!-- end-hot -->` (§1–§5) plus §10.0 `[HOT]`; the rest is cold, opened on demand through the **Map** below. Numbering preserved.
 
 ## Reading map (on demand)
@@ -21,9 +21,9 @@ Command-line tool that reads the test history of GitHub Actions, stores it in SQ
 
 | Type | Qty | Scope | Notes |
 |---|---|---|---|
-| unit | 427 | `tests/test_*.py` | 2 start a real process, 10 use Hypothesis, none uses the network |
+| unit | 462 | `tests/test_*.py` | 2 start a real process, 10 use Hypothesis, none uses the network |
 | browser | 96 | `tests/browser/` | Chromium, page opened from disk; only with `-m browser`; Linux only in CI |
-| **Total** | **523** | | <!-- R-COUNT --> |
+| **Total** | **558** | | <!-- R-COUNT --> |
 
 > Tests only, every type included. One row per type; with one row per file, add a `Subtotal <type>` row for each type. The Total row is the source of the count (`AGENTS.md` `[R-COUNT]`).
 
@@ -47,7 +47,7 @@ Current state of exceptions (disabled, pending validation): see `ROADMAP.md` §1
 src/flakiness/   parsers/junit.py · models.py · loader.py · archive.py · github.py · collector.py · config.py · store.py · analyzer.py · detector.py · speed.py · trend.py · overview.py · dashboard.py · report/ (terminal · flaky · text · markdown · html.py, page.html.j2 · dashboard.py, assets/) · cli.py
 tests/     test_*.py · browser/ (history.py: made-up history of the page) · fake_github.py (API in memory) · fixtures/real (excerpts of real runs) · fixtures/github (recorded answers) · fixtures/synthetic
 flakiness.toml   the repositories that this project collects
-.github/   CI
+.github/   ci.yml · history.yml (daily: collect, save, publish)
 .claude/   hooks of the guards
 docs/      design, plans and the image of the README (made-up data)
 ```
@@ -95,14 +95,16 @@ docs/      design, plans and the image of the README (made-up data)
 | `flakiness dashboard` | `--db` and `--out` required, `--config` optional; same refusals and exit codes as `report` | v0.6 |
 | address in the dashboard | `#overview`, `#patterns`, `#test-<key>`, `#job-<key>`, `#run-<id>`; key = 12 first digits of the SHA-256 of the JSON list with the identity. Changing it breaks the saved links | v0.6 |
 | `flakiness collect` | `--config` and `--db` required; invalid configuration is exit 2; a repository or a download that fails does not stop the others (exit 1); the rate limit, a refused token or 3 downloads in a row with no answer do | v0.3 |
+| `flakiness verify` | `--db` and `--previous` required, must exist and be two files (exit 2); exit 1 when one is damaged or has no run, or a run, attempt, job, artifact, report, test or execution of `--previous` is missing or changed (every column but the repository name); it upgrades both files | v0.7 |
+| release `history` | copies `flakiness-<YYYYMMDDTHHMMSSZ>.db.gz`, UTC time of the collection; the last name is the newest; 7 kept. Only `history.yml` writes it, after `verify`; the first copy is added by hand | v0.7 |
 | `flakiness.toml` | `[[repository]]`: `name`, `artifacts` (patterns, default `junit*`), `aliases` (old name → name today; part of the test identity), `ignore_jobs` (patterns, default none, since v0.4). Unknown keys are refused | v0.3 |
 | `flakiness import` | `--db` and `--repository` required; `--workflow` and `--artifact` empty by default | v0.2 |
 
 ## 9. Dashboard
 - Design, words and limits of each screen: `docs/superpowers/specs/2026-12-29-v0.6-dashboard-design.md`.
-- Words: Flaky = confirmed, Maybe flaky = probable, Failed only, Getting slower, Slow, Healthy, Never ran, Not enough data; try = attempt. Every sentence with a conclusion comes from `dashboard.py`.
+- Words: Flaky = confirmed, Maybe flaky = probable, Failed only, Getting slower, Slow, Healthy, Never ran, Not enough data; try = attempt. The reason of an item and the headlines of a run and of Patterns come from `dashboard.py`; the script only counts for the headline of Home.
 - Data enters the page only through `el()`, as text nodes; the policy allows one script, by its SHA-256.
-- Headline of a run: "Everything passed" and "Passed on try N" only when GitHub says `success`: a run can be red or cancelled with every compared job green. A test with no report in the last try does not decide it.
+- Headline of a run: "Everything passed" and "Passed on try N" only when GitHub says `success`: a run can be red or cancelled with every compared job green (13 of 628 real runs, 2026-12-29). A test with no report in the last try does not decide it.
 - A date is the start of the attempt, which can be days after the run.
 - Status: always a shape or a word next to the color. Failed is taller and has a ×, also in forced colors.
 - Stable ids `[R-TESTID]`: `kind-jobs`, `kind-tests`, `start`, `list`, `summary`, `ring`, `text`, `show`, `show-…`, `more-filters`, `repository`, `workflow`, `report`, `days`, `pipeline` (Home); `results`, `facts`, `evidence`, `messages`, `seconds`, `siblings` (test or job); `jobs`, `tests`, `totals` (run); `pattern`, `map-box`, `map` (Patterns); `main`, `data`.
@@ -116,8 +118,8 @@ docs/      design, plans and the image of the README (made-up data)
 |---|---|---|---|---|
 | `tests/test_junit.py` | parser | 32 | XML → executions | — |
 | `tests/test_github.py` | client | 34 | paging, limits, retries, secrets | — |
-| `tests/test_store.py` | database | 48 | import, runs, identity, foreign files | — |
-| `tests/test_cli.py` | command | 54 | printed report, import, collect, report, dashboard, exit codes | — |
+| `tests/test_store.py` | database | 71 | loss since a copy, import, runs, identity, foreign files | — |
+| `tests/test_cli.py` | command | 66 | printed report, import, collect, verify, report, dashboard, exit codes | — |
 | `tests/test_config.py` | configuration | 23 | values and mistakes | — |
 | `tests/test_collector.py` | collection | 23 | what is new, attempts, copies | — |
 | `tests/test_detector.py` | detection | 28 | evidence, rates, durations, order | — |
@@ -143,10 +145,10 @@ docs/      design, plans and the image of the README (made-up data)
 | # | Location | Name | What it does/validates |
 |---|---|---|---|
 | 1 | `tests/test_junit.py` | 14 functions, 32 cases | statuses, stated retries, unusable times (9), error of a whole suite, namespace, message limit, nested suites, invalid files (4), 2 real excerpts, Playwright project and occurrence, time of the report (8), hash |
-| 2 | `tests/test_cli.py` | 49 functions, 54 cases | import (9), report (18: text, ignored jobs, import, missing file, configuration, foreign file, Markdown, HTML, `--out` (7), invalid options, old file kept), dashboard (page, `--out` that is an input, folder, foreign file, no database), escaped title, collect (7: text, configuration, token, rate limit, missing repository, foreign file), project in the title, full text, `--slowest`, exit codes 0, 1 and 2, legacy console in a real process |
+| 2 | `tests/test_cli.py` | 58 functions, 66 cases | verify (12: grew, lost, damaged (3), no run (2), same file, missing (2), foreign (2)), import (9), report (18: text, ignored jobs, import, missing file, configuration, foreign file, Markdown, HTML, `--out` (7), invalid options, old file kept), dashboard (page, `--out` that is an input, folder, foreign file, no database), escaped title, collect (7: text, configuration, token, rate limit, missing repository, foreign file), project in the title, full text, `--slowest`, exit codes 0, 1 and 2, legacy console in a real process |
 | 3 | `tests/test_analyzer.py` | 5 functions | ranking without skipped or untimed tests; order property (Hypothesis) |
 | 4 | `tests/test_loader.py` | 5 functions | Windows junctions, relative names, any case of `.xml`, unreadable file and folder |
-| 5 | `tests/test_store.py` | 37 functions, 48 cases | durations of tests and jobs, runs, failure messages, upgrade from versions 1 and 2, results of jobs (6) and tests, default branch (4), attempts and artifacts (7), killed import (real process), locked file, migrations (2), import twice, two runs, other source (3), interrupted import, not a database, newer version, order and repetition (Hypothesis) |
+| 5 | `tests/test_store.py` | 47 functions, 71 cases | what was lost since a copy (19: grew, changed or deleted rows (14), empty, renamed, older version, foreign file), damaged file, value and references (4), durations of tests and jobs, runs, failure messages, upgrade from versions 1 and 2, results of jobs (6) and tests, default branch (4), attempts and artifacts (7), killed import (real process), locked file, migrations (2), import twice, two runs, other source (3), interrupted import, not a database, newer version, order and repetition (Hypothesis) |
 | 6 | `tests/test_formats.py` | 2 functions, 9 cases | first identity of each tool; no data of the machine in the excerpts |
 | 7 | `tests/test_archive.py` | 6 functions, 11 cases | order, file that is not JUnit, limits per file and in total, damaged archives (6), nothing written to the disk |
 | 8 | `tests/test_github.py` | 18 functions, 34 cases | recorded answers, pages, runs left out, rate limit (5), refusals (4), three tries (6), expired and oversized download, token only on the API host, errors without secrets (3), unexpected answers (4), token sources (3) |

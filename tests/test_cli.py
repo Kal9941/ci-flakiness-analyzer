@@ -1,6 +1,7 @@
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -87,7 +88,7 @@ def test_missing_durations_are_reported(tmp_path: Path) -> None:
 
 def test_version() -> None:
     got = run("--version")
-    assert (got.exit_code, got.stdout) == (0, "0.6.0\n")
+    assert (got.exit_code, got.stdout) == (0, "0.7.0\n")
 
 
 def test_special_names_survive_a_legacy_console(tmp_path: Path) -> None:
@@ -560,3 +561,96 @@ def test_dashboard_of_another_file(tmp_path: Path) -> None:
     got = run("dashboard", "--db", tmp_path / "a.db", "--out", tmp_path / "d.html")
     assert (got.exit_code, got.stdout) == (1, "")
     assert not (tmp_path / "d.html").exists()
+
+
+def change(database: Path, statement: str) -> None:
+    connection = sqlite3.connect(database)
+    with connection:
+        connection.execute(statement)
+    connection.close()
+
+
+@pytest.fixture
+def previous_db(flaky_db: Path) -> Path:
+    return Path(shutil.copy(flaky_db, flaky_db.with_name("previous.db")))
+
+
+def test_verify_a_history_that_grew(flaky_db: Path, previous_db: Path) -> None:
+    for table, row in (("executions", "report_id = 2"), ("reports", "id = 2")):
+        change(previous_db, f"DELETE FROM {table} WHERE {row}")  # noqa: S608
+    got = run("verify", "--db", flaky_db, "--previous", previous_db)
+    assert (got.exit_code, got.stdout, got.stderr) == (
+        0,
+        "Nothing lost: 1 run (0 new), 2 executions (1 new)\n",
+        "",
+    )
+
+
+def test_verify_a_history_that_lost_rows(flaky_db: Path, previous_db: Path) -> None:
+    change(flaky_db, "DELETE FROM executions")
+    change(flaky_db, "DELETE FROM jobs WHERE attempt = 2")
+    got = run("verify", "--db", flaky_db, "--previous", previous_db)
+    assert (got.exit_code, got.stdout, got.stderr) == (
+        1,
+        "",
+        "History lost: 1 job, 2 executions\n",
+    )
+
+
+@pytest.mark.parametrize("option", ["--db", "--previous"])
+def test_verify_a_damaged_history(flaky_db: Path, previous_db: Path, option: str) -> None:
+    damaged = {"--db": flaky_db, "--previous": previous_db}[option]
+    change(damaged, "DELETE FROM tests")
+    got = run("verify", "--db", flaky_db, "--previous", previous_db)
+    assert (got.exit_code, got.stdout, got.stderr) == (
+        1,
+        "",
+        f"{damaged} is damaged:\n  broken reference in executions\n",
+    )
+
+
+def test_verify_two_damaged_histories_names_the_new_one(flaky_db: Path, previous_db: Path) -> None:
+    for damaged in (flaky_db, previous_db):
+        change(damaged, "DELETE FROM tests")
+    got = run("verify", "--db", flaky_db, "--previous", previous_db)
+    assert (got.exit_code, got.stdout) == (1, "")
+    assert got.stderr.startswith(f"{flaky_db} is damaged:")
+
+
+def test_verify_a_history_with_no_run(tmp_path: Path) -> None:
+    for name in ("a.db", "previous.db"):
+        (tmp_path / name).touch()
+    got = run("verify", "--db", tmp_path / "a.db", "--previous", tmp_path / "previous.db")
+    assert (got.exit_code, got.stdout, got.stderr) == (1, "", f"{tmp_path / 'a.db'} has no run\n")
+
+
+def test_verify_against_a_copy_with_no_run(flaky_db: Path) -> None:
+    empty = flaky_db.with_name("previous.db")
+    empty.touch()
+    got = run("verify", "--db", flaky_db, "--previous", empty)
+    assert (got.exit_code, got.stdout, got.stderr) == (1, "", f"{empty} has no run\n")
+
+
+def test_verify_needs_two_files(flaky_db: Path) -> None:
+    got = run("verify", "--db", flaky_db, "--previous", flaky_db)
+    assert got.exit_code == 2
+    assert "it is the same file as --db" in unstyle(got.stderr)
+
+
+@pytest.mark.parametrize("missing", ["--db", "--previous"])
+def test_verify_never_creates_a_database(flaky_db: Path, missing: str) -> None:
+    absent = flaky_db.with_name("absent.db")
+    files = {"--db": flaky_db, "--previous": flaky_db, missing: absent}
+    got = run("verify", *(part for option in files.items() for part in option))
+    assert got.exit_code == 2
+    assert "does not exist" in unstyle(got.stderr)
+    assert not absent.exists()
+
+
+@pytest.mark.parametrize("option", ["--db", "--previous"])
+def test_verify_another_file(flaky_db: Path, previous_db: Path, option: str) -> None:
+    other = {"--db": flaky_db, "--previous": previous_db}[option]
+    other.write_text("<testsuite/>" * 200, encoding="utf-8")
+    got = run("verify", "--db", flaky_db, "--previous", previous_db)
+    assert (got.exit_code, got.stdout) == (1, "")
+    assert got.stderr.startswith(f"{other} is not a flakiness database")

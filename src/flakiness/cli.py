@@ -230,6 +230,38 @@ def write_dashboard(
     typer.echo(f"Dashboard written to {out}")
 
 
+@app.command()
+def verify(
+    db: ReportDatabase,
+    previous: Annotated[
+        Path, typer.Option(exists=True, dir_okay=False, help="An earlier copy of the same file.")
+    ],
+) -> None:
+    """Check that a database is healthy and has everything that an earlier copy had."""
+    if _same_file(previous, db):
+        raise typer.BadParameter("it is the same file as --db", param_hint="--previous")
+    try:
+        with Store(db) as store, Store(previous) as earlier:
+            for path, checked in ((db, store), (previous, earlier)):
+                if problems := checked.problems():
+                    _fail("\n".join([f"{path} is damaged:", *(f"  {p}" for p in problems)]))
+            for path, checked in ((db, store), (previous, earlier)):
+                if not checked.count_runs():
+                    _fail(f"{path} has no run")
+            runs, executions = store.count_runs(), store.count_executions()
+            new_runs = runs - earlier.count_runs()
+            new_executions = executions - earlier.count_executions()
+            lost = store.lost_since(previous)
+    except StoreError as error:
+        _fail(str(error))
+    if lost:
+        _fail(f"History lost: {', '.join(count(number, noun) for noun, number in lost.items())}")
+    typer.echo(
+        f"Nothing lost: {count(runs, 'run')} ({new_runs} new),"
+        f" {count(executions, 'execution')} ({new_executions} new)"
+    )
+
+
 def _refuse_to_replace_input(out: Path | None, db: Path, config: Path | None) -> None:
     if out and any(_same_file(out, used) for used in (db, config) if used):
         raise typer.BadParameter("it is a file that this command reads", param_hint="--out")

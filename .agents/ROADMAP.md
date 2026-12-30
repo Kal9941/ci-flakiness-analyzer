@@ -1,10 +1,10 @@
 # ROADMAP.md — Status, Prioritized Backlog and Coordination · ci-flakiness-analyzer
 
-> **Updated:** 2026-12-29 · **How to read:** hot up to `<!-- end-hot -->` — §1 numbers, §2 backlog table (title + 1 line), §3 pointer, §4 multi-session. Cold: §5 body of each item (open with `Grep "#### P1-01"`). Validation and delivery history: `LOGS.md`.
+> **Updated:** 2026-12-30 · **How to read:** hot up to `<!-- end-hot -->` — §1 numbers, §2 backlog table (title + 1 line), §3 pointer, §4 multi-session. Cold: §5 body of each item (open with `Grep "#### P1-01"`). Validation and delivery history: `LOGS.md`.
 
 ## 1. Status
-- **523 tests** <!-- R-COUNT -->
-- **Resume here:** v0.6.0 delivered (2026-12-29); next is P1-06 (v0.7): write its plan from design §8 and its body in §5.
+- **558 tests** <!-- R-COUNT -->
+- **Resume here:** v0.6.0 released (2026-12-29); next is P1-06 (v0.7): plan approved on 2026-12-30, tasks 1 to 4 done on `feat/always-on`; tasks 5 (turn it on) and 6 (seven days) are left.
 - Active exceptions (disabled, pending validation, intentionally red): none.
 
 ---
@@ -46,10 +46,11 @@
 
 ### 🟡 P1 — Pending rules and features
 #### P1-06 v0.7 Always on
+- Plan: `docs/superpowers/plans/2026-12-30-v0.7-always-on.md`. It also has the review of the failure messages: 4 in 69,618 results, nothing private, all 10 repositories public.
 - Scope and "done when": design §8.
-- Before the dashboard is public: review what the failure messages show (they are printed as the tests wrote them) and whether every repository in it is public.
 - The default token of the workflow is enough for the public repositories (tested in PR #4).
-- The first JUnit artifacts expire on 2027-03-21: collect before that, by hand until this release exists. The local database is `flakiness.db`, out of git.
+- An artifact can leave GitHub before its 90 days: 28 of `cypress-bdd-suite`, collected on 2026-12-28, answer 404 on 2026-12-30. Never replace the history with a new collection.
+- The first JUnit artifacts expire on 2027-03-21: collect before that, by hand until this release exists. The local database is `flakiness.db`, out of git; on 2026-12-29 it still has schema version 2, and the first command that opens it upgrades it.
 
 ### 🟢 P2 — Continuous improvements
 #### P2-01 v0.8 Confidence

@@ -1,6 +1,7 @@
 # The repositories this tool reads. Without "artifacts", it reads the ones named junit*.
 # "ignore_jobs" are the jobs that can fail and pass with no change in the code, so they are
-# not compared: "Commit messages*" reads the pull request, "Publish Allure report*" is a deploy.
+# not compared: "Commit messages*" reads the pull request, "Publish Allure report*" is a deploy,
+# and "Daily history*" reads the GitHub API.
 
 [[repository]]
 name = "Kal9941/agents-context-framework"
@@ -16,7 +17,7 @@ ignore_jobs = ["Commit messages*"]
 
 [[repository]]
 name = "Kal9941/ci-flakiness-analyzer"
-ignore_jobs = ["Commit messages*"]
+ignore_jobs = ["Commit messages*", "Daily history*"]
 
 [[repository]]
 name = "Kal9941/cypress-bdd-suite"
